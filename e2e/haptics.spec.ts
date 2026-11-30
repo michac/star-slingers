@@ -67,10 +67,15 @@ test('v2: haptics — FIRE ticks once on arming, each shot fired buzzes by kind'
   await t.down(1, L.fire.x, L.fire.y);
   await stepGame(page, 16, 45);
   expect(await vibes(page)).toHaveLength(4);
-  // ...until ammo regens mid-hold: then it ticks, once.
+  // ...and an empty pool builds no charge (#51), so when ammo regens mid-hold
+  // the charge climbs from there: the tick comes a full charge later, once.
   await page.evaluate(() => ((window as any).__ammo = true));
-  await stepGame(page, 16, 10);
+  await stepGame(page, 16, 30); // 480ms since the refill: still charging
+  expect(await vibes(page)).toHaveLength(4);
+  await stepGame(page, 16, 15); // past CHARGE.fullMs since the refill: armed
   expect(await vibes(page)).toEqual([HAPTICS.armedMs, HAPTICS.chargedMs, HAPTICS.shotMs, HAPTICS.missileMs, HAPTICS.armedMs]);
+  await stepGame(page, 16, 10); // no repeat
+  expect(await vibes(page)).toHaveLength(5);
   await t.up(1);
   expect(await fired(page)).toBe(4);
 });
