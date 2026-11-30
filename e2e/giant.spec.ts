@@ -5,7 +5,7 @@
  * popping it bursts it into one-hit rocks, and the wave clears (then the boss
  * drop runs) once they're gone. Shared harness and the console gate: ./helpers.ts.
  */
-import { test, expect, SCENE, gotoGame, stepGame, stepUntil, healthBars, fleetStates, failVisible, clearField, type Page } from './helpers';
+import { test, expect, SCENE, gotoGame, stepGame, stepUntil, healthBars, fleetStates, failVisible, clearField, effects, effectsDelta, type Page } from './helpers';
 import { FLEET, GAME_WIDTH, GIANT_LAYOUT, LANE, SUBLANE_H } from '../src/layout';
 import { ASTEROID_KIND, BOSS_DROPS, GIANT, RUN } from '../src/waves';
 import type { Lineup } from '../src/lineup';
@@ -81,6 +81,44 @@ test('solo: every charged round takes a point; plain rounds and missiles spark o
   const bars = await healthBars(page);
   expect(bars).toHaveLength(1);
   expect(bars[0].frac).toBeCloseTo((GIANT.hp - 2) / GIANT.hp, 5);
+});
+
+test('#53: a point throws rock chips back out of the struck face, a refused round shows the blocked ✕, and the popping hit is the full break', async ({ page }) => {
+  await bootGiant(page, 220, { p1: 'normal' });
+  // A plain round and a missile: the red ✕ each, no debris.
+  let before = await effects(page);
+  await shootGiant(page, 'p1', '{}');
+  await shootGiant(page, 'p1', '{ missile: true, target: null }', "r.setData('armAt', 1e9);");
+  expect(effectsDelta(before, await effects(page))).toEqual({ booms: 0, rockChips: 0, metalChips: 0, blocked: 2 });
+
+  // A charged point: one burst of rock chips at its left rim (the round came
+  // from the left), flung back left, out of the face it hit.
+  before = await effects(page);
+  await shootGiant(page, 'p1', '{ charged: true }');
+  const after = await effects(page);
+  const g = await giant(page); // it drifts: where it was when hit
+  expect(effectsDelta(before, after)).toEqual({ booms: 0, rockChips: 1, metalChips: 0, blocked: 0 });
+  expect(after.lastChip!.kind).toBe('rock');
+  expect(after.lastChip!.x).toBeCloseTo(g.x - g.r, -1);
+  expect(after.lastChip!.y).toBeCloseTo(g.y, -1);
+  expect(Math.cos((after.lastChip!.angleDeg * Math.PI) / 180)).toBeLessThan(-0.9);
+
+  // The rest of its points, the last one popping it: the full break, no chips for that hit.
+  for (let i = 0; i < GIANT.hp - 2; i++) await shootGiant(page, 'p1', '{ charged: true }');
+  before = await effects(page);
+  await shootGiant(page, 'p1', '{ charged: true }');
+  expect((await giant(page)).active).toBe(false);
+  expect(effectsDelta(before, await effects(page))).toEqual({ booms: 1, rockChips: 0, metalChips: 0, blocked: 0 });
+});
+
+test('#53 two-player: the first charged hit of a pair only lights the ring — no chips, no ✕', async ({ page }) => {
+  await bootGiant(page);
+  const before = await effects(page);
+  await shootGiant(page, 'p1', '{ charged: true }');
+  expect(await giant(page)).toMatchObject({ hp: GIANT.hp, lock: 'p1' });
+  expect(effectsDelta(before, await effects(page))).toEqual({ booms: 0, rockChips: 0, metalChips: 0, blocked: 0 });
+  await shootGiant(page, 'p2', '{ charged: true }');
+  expect(effectsDelta(before, await effects(page))).toEqual({ booms: 0, rockChips: 1, metalChips: 0, blocked: 0 });
 });
 
 test('two-player: a charged hit lights that seat\'s ring, and only the other seat\'s charged hit inside the window takes a point', async ({ page }) => {

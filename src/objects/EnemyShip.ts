@@ -11,8 +11,9 @@
  * fires one bolt at that ship. The first shot comes only after the entry glide.
  *
  * A wave-5 ship wears a one-hit bubble that soaks one point of damage: a plain
- * round or a missile pops it and leaves the ship whole; a charged round or a
- * detonator blast (2) pops it and kills the ship. The hull has 1 hp. While
+ * round or a missile pops it (the scene throws metal hit sparks, #53) and
+ * leaves the ship whole; a charged round or a detonator blast (2) pops it and
+ * kills the ship. The hull has 1 hp. While
  * the bubble is up the ship's hit circle is the ring's, so a round that
  * visibly crosses the ring pops it. Neither
  * shows a health bar (#23: shields never do, and 1 hp never needs one).
@@ -112,6 +113,12 @@ export class EnemyShip implements HomingTarget {
   get shielded(): boolean {
     return this.shieldUp;
   }
+  /** Damage left to kill it: the bubble's point (while it's up) plus the
+   *  hull's; 0 once it's out of play. The scene reads it to tell a bubble pop
+   *  (a damaging hit that didn't kill, #53) from a hit that did nothing. */
+  get hp(): number {
+    return this.isActive ? (this.shieldUp ? 2 : 1) : 0;
+  }
   /** Its nose is glowing: it's in the hold, about to fire. */
   get warning(): boolean {
     return this.phaseState === 'holding' && !this.fired; // a placed ship is held with fired set
@@ -174,8 +181,7 @@ export class EnemyShip implements HomingTarget {
     if (this.shieldUp) {
       this.shieldUp = false;
       this.fitBody();
-      left -= 1;
-      this.orders.boom(this.x, this.y, ENEMY_SHIP.shield.r * 0.4);
+      left -= 1; // the scene throws the bubble pop's hit sparks (#53)
     }
     if (left <= 0) {
       this.draw();

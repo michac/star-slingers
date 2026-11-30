@@ -97,17 +97,6 @@ export function drawDashedArc(
   }
 }
 
-/** A hit that did nothing (an escort's duplicate lock, a plain shot on the
- *  giant asteroid): a small muted cross at (x, y) that pops and fades. A
- *  throwaway Graphics; its fade is a cosmetic tween. */
-export function rejectSpark(scene: Phaser.Scene, x: number, y: number): void {
-  const g = scene.add.graphics({ x, y }).setDepth(3);
-  g.lineStyle(2, COLORS.chromeMuted, 0.75);
-  g.lineBetween(-5, -5, 5, 5);
-  g.lineBetween(-5, 5, 5, -5);
-  scene.tweens.add({ targets: g, scale: 1.5, alpha: 0, duration: 100, onComplete: () => g.destroy() });
-}
-
 /** Homing lock ring (B14): glow fill + bold ring on the locked rock, so the
  *  lock clearly pops and is easy to track as it jumps between rocks. */
 export function drawLockRing(

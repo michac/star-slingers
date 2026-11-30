@@ -289,6 +289,24 @@ export const clearGiantField = (page: Page) =>
  *  import.meta.env, which the Node-typed e2e project doesn't declare). */
 export const healthBars = (page: Page) =>
   page.evaluate(`${SCENE}.__debug.healthBars()`) as Promise<{ x: number; y: number; frac: number }[]>;
+/** Hit and kill effects fired so far (#53; Explosions' EffectStats, not
+ *  imported for the same reason): full kill bursts, hit bursts by kind, the
+ *  blocked ✕, and the latest hit burst's point and cone direction (degrees). */
+export type Effects = {
+  booms: number;
+  rockChips: number;
+  metalChips: number;
+  blocked: number;
+  lastChip: { x: number; y: number; angleDeg: number; kind: 'rock' | 'metal' } | null;
+};
+export const effects = (page: Page) => page.evaluate(`${SCENE}.__debug.effects()`) as Promise<Effects>;
+/** What fired between two effects() reads, as counts (lastChip from `after`). */
+export const effectsDelta = (before: Effects, after: Effects) => ({
+  booms: after.booms - before.booms,
+  rockChips: after.rockChips - before.rockChips,
+  metalChips: after.metalChips - before.metalChips,
+  blocked: after.blocked - before.blocked,
+});
 
 // ---------------------------------------------------------------------------
 // Touch helpers for the controls-v2 (#7) seats: two-thumb drag aim + fire

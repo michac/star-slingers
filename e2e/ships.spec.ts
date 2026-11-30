@@ -8,7 +8,7 @@
  * The boss beam's crosshair and the command-ship drop are in boss.spec.ts.
  * Shared harness and the console gate: ./helpers.ts.
  */
-import { test, expect, SCENE, debug, gotoGame, stepGame, stepUntil, fire, fleetStates, loseShips, score, failVisible, clearField, tryAgain, countShots, fired, touchscreen, v2Layout, type Page } from './helpers';
+import { test, expect, SCENE, debug, gotoGame, stepGame, stepUntil, fire, fleetStates, loseShips, score, failVisible, clearField, tryAgain, countShots, fired, touchscreen, v2Layout, effects, effectsDelta, type Page } from './helpers';
 import { BOMB, ENEMY_SHIP, GAME_WIDTH, MISSILE, SCORE, SLING, sublaneCenterY } from '../src/layout';
 import { RUN } from '../src/waves';
 
@@ -213,6 +213,32 @@ test('the bubble: a plain round or a missile pops it, a charged round or a bombâ
   expect((await stepUntil(page, `s.__debug.ships()[0].phase !== 'holding'`, 60)).done).toBe(true);
   expect(await score(page)).toBe(before + 2 * SCORE.shieldedShip + SCORE.ship);
   expect(BOMB.blastRadius).toBeGreaterThan(ENEMY_SHIP.shield.r);
+});
+
+test('#53: a popped bubble throws metal sparks back at the shooter, not a burst; a charged pop-and-kill is one full break', async ({ page }) => {
+  await emptyField(page);
+  const at = { x: 180, y: 380 };
+  const up = (opts = '{}') => fire(page, at.x, 600, 0, -SLING.maxSpeed, opts, 'p2');
+
+  // A plain round from below pops the bubble: metal sparks on the ring's
+  // underside, flung back down, and no kill burst.
+  await placeShip(page, 0, at.x, at.y, true);
+  let before = await effects(page);
+  await up();
+  expect((await stepUntil(page, `!s.__debug.ships()[0].shielded`, 60)).done).toBe(true);
+  const after = await effects(page);
+  expect(effectsDelta(before, after)).toEqual({ booms: 0, rockChips: 0, metalChips: 1, blocked: 0 });
+  expect(after.lastChip).toMatchObject({ kind: 'metal' });
+  expect(after.lastChip!.y).toBeCloseTo(at.y + ENEMY_SHIP.shield.r, 0);
+  expect(Math.sin((after.lastChip!.angleDeg * Math.PI) / 180)).toBeGreaterThan(0.9); // y-down: pointing down
+
+  // A charged round on a fresh bubble ship pops it and kills: one full break, no sparks.
+  await stepGame(page, 16, 20);
+  await placeShip(page, 0, at.x, at.y, true);
+  before = await effects(page);
+  await up('{ charged: true }');
+  expect((await stepUntil(page, `s.__debug.ships()[0].phase !== 'holding'`, 60)).done).toBe(true);
+  expect(effectsDelta(before, await effects(page))).toEqual({ booms: 1, rockChips: 0, metalChips: 0, blocked: 0 });
 });
 
 test('the bubble is the hit circle: a round crossing the ring outside the hull still pops it', async ({ page }) => {

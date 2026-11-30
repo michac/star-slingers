@@ -10,9 +10,13 @@ import Phaser from 'phaser';
 import { COLORS } from '../tokens';
 import { BOSS_LAYOUT } from '../layout';
 import { BOSS } from '../waves';
-import { rejectSpark } from './draw';
 import { TEX } from './textures';
 import type { PlayerId } from './Rocket';
+
+/** What a hit did to an escort (#53): a duplicate lock is rejected (the
+ *  scene draws the blocked ✕), a first lock is locked (hit sparks), and the
+ *  second lock downs it. */
+export type EscortHit = 'rejected' | 'locked' | 'downed';
 
 export class Escort {
   readonly sprite: Phaser.Physics.Arcade.Sprite;
@@ -76,23 +80,21 @@ export class Escort {
   }
 
   /** One unique hit from each player is required. Duplicate shots are consumed
-   * but leave the lock unchanged, with a small muted reject spark. Solo (a
-   * temporary prototype rule until #7's shot-type locks): it still takes two
-   * hits, but a repeat from the same seat fills the other lock. Returns true
-   * when this hit downed the escort (its second lock). */
-  takeHit(player: PlayerId): boolean {
-    if (!this.active || this.popping) return false;
+   * but leave the lock unchanged ('rejected': the scene draws the blocked ✕).
+   * Solo (a temporary prototype rule until #7's shot-type locks): it still
+   * takes two hits, but a repeat from the same seat fills the other lock.
+   * Returns 'downed' when this hit downed the escort (its second lock). An
+   * escort out of play takes nothing ('rejected'; no shot reaches one). */
+  takeHit(player: PlayerId): EscortHit {
+    if (!this.active || this.popping) return 'rejected';
     let bit = player === 'p1' ? 1 : 2;
     if (this.solo && this.contributions & bit) bit ^= 3; // credit the absent seat's lock
-    if (this.contributions & bit) {
-      rejectSpark(this.scene, this.sprite.x, this.sprite.y);
-      return false;
-    }
+    if (this.contributions & bit) return 'rejected';
     this.contributions |= bit;
     if (this.contributions !== 3) {
       this.sprite.setTexture(player === 'p1' ? TEX.escortP2Lock : TEX.escortP1Lock);
       this.pulseRemainingLock(player === 'p1' ? COLORS.p2 : COLORS.p1);
-      return false;
+      return 'locked';
     }
     // Destroyed: stop being a target/orbiter NOW so the gate fires immediately,
     // then a throwaway pop tween for juice.
@@ -110,7 +112,7 @@ export class Escort {
         if (!this.active) this.sprite.setVisible(false);
       },
     });
-    return true;
+    return 'downed';
   }
 
   private pulseRemainingLock(color: number): void {

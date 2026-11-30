@@ -52,6 +52,13 @@ export const COLORS = {
   // Pure white: the trail's white-hot core, the explosion flash, and the
   // neutral base for textures that are tinted at runtime.
   white: 0xffffff,
+
+  // Hit feedback (#53). spark: the pale warm white that metal hit sparks fade
+  // to (a white-hot core, not a seat colour, so sparks never read as P1's or
+  // P2's). blocked: the true red of the ✕ on a blocked hit — not `danger`'s
+  // magenta, which means "enemy".
+  spark: 0xfff3c4,
+  blocked: 0xff3b3b,
 } as const;
 
 /** Same palette as CSS strings — Phaser Text styles want strings. */
