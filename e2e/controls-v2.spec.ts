@@ -1,9 +1,9 @@
 /**
- * controls-v2.spec.ts — two-thumb FIRE/SPECIAL buttons + drag aim (#7), the lefty swap (#21), the two ammo pools (#22), driven by real CDP touches.
+ * controls-v2.spec.ts — two-thumb FIRE/SPECIAL buttons + drag aim (#7), the lefty swap (#21), the two ammo pools (#22), the FIRE charge bar up the aim line (#51), driven by real CDP touches.
  * Shared harness and the console gate: ./helpers.ts.
  */
 import { test, expect, SCENE, gotoGame, stepGame, stepUntil, fieldRock, touchscreen, v2Layout, liveShots, mirrored, countShots, fired, type LiveShot, type Page } from './helpers';
-import { AMMO, AMMO_REGEN_MS, CONTROLS_V2, GAME_WIDTH, MISSILE, P2_ANCHOR, SLING, SPECIAL } from '../src/layout';
+import { AMMO, AMMO_REGEN_MS, CHARGE, CONTROLS_V2, GAME_WIDTH, MISSILE, P2_ANCHOR, SLING, SPECIAL } from '../src/layout';
 
 const aimDeg = (page: Page, player: 1 | 2) => page.evaluate(`${SCENE}.__debug.aimDeg(${player})`) as Promise<number>;
 
@@ -336,4 +336,131 @@ test('v2: an empty SPECIAL pool shows no target ring and dims the nocked rocket 
   expect(await ringAndRocket()).toEqual([0, 0.35]);
   await t.up(1);
   expect(await liveShots(page)).toHaveLength(0);
+});
+
+// ---- the charge bar up the aim line (#51) ----
+
+type ChargeFill = { frac: number; armed: boolean; tip: { x: number; y: number } };
+const chargeFill = (page: Page, player: 1 | 2) =>
+  page.evaluate(`${SCENE}.__debug.chargeFill(${player})`) as Promise<ChargeFill>;
+/** 16ms frames of FIRE held for half a charge (a hair over), and for a full one. */
+const HALF_FRAMES = Math.ceil(CHARGE.fullMs / 2 / 16);
+const FULL_FRAMES = Math.ceil(CHARGE.fullMs / 16);
+/** Where the bar's head should be, in the bottom seat's frame (= world for P2):
+ *  `frac` of the way along the dotted line at `deg` from the launcher. */
+const expectedTip = (frac: number, deg: number) => {
+  const along = SLING.trajectoryGap + frac * SLING.trajectoryMax;
+  const a = (deg * Math.PI) / 180;
+  return { x: P2_ANCHOR.x + Math.cos(a) * along, y: P2_ANCHOR.y - Math.sin(a) * along };
+};
+const expectTipAt = (fill: ChargeFill, want: { x: number; y: number }) => {
+  expect(fill.tip.x).toBeCloseTo(want.x, 1);
+  expect(fill.tip.y).toBeCloseTo(want.y, 1);
+};
+
+test('v2: holding FIRE runs the charge bar up the aim line, armed at full; release clears it', async ({ page }) => {
+  await gotoGame(page);
+  const L = await v2Layout(page, 2);
+  const t = await touchscreen(page);
+  // Aim off-centre so a bar running the wrong way shows.
+  await t.down(2, 250, 600);
+  await t.move(2, 250 + dragFor(30), 600);
+  await t.up(2);
+  expect(await aimDeg(page, 2)).toBeCloseTo(60, 3);
+  expect((await chargeFill(page, 2)).frac).toBe(0);
+
+  await t.down(1, L.fire.x, L.fire.y);
+  await stepGame(page, 16, HALF_FRAMES);
+  let fill = await chargeFill(page, 2);
+  const half = (HALF_FRAMES * 16) / CHARGE.fullMs;
+  expect(fill.frac).toBeCloseTo(half, 5);
+  expect(fill.armed).toBe(false);
+  expectTipAt(fill, expectedTip(half, 60));
+
+  await stepGame(page, 16, FULL_FRAMES - HALF_FRAMES);
+  fill = await chargeFill(page, 2);
+  expect(fill.frac).toBe(1);
+  expect(fill.armed).toBe(true);
+  expectTipAt(fill, expectedTip(1, 60)); // the bar meets the line's far end
+  await stepGame(page, 16, 20); // stays armed until release
+  expect((await chargeFill(page, 2)).armed).toBe(true);
+
+  await t.up(1);
+  let shots = await liveShots(page);
+  expect(shots).toHaveLength(1);
+  expect(shots[0].charged).toBe(true);
+  fill = await chargeFill(page, 2);
+  expect(fill.frac).toBe(0);
+  expect(fill.armed).toBe(false);
+
+  // An early release fires a plain round, and the bar clears.
+  await t.down(1, L.fire.x, L.fire.y);
+  await stepGame(page, 16, HALF_FRAMES);
+  expect((await chargeFill(page, 2)).frac).toBeGreaterThan(0);
+  await t.up(1);
+  shots = await liveShots(page);
+  expect(shots).toHaveLength(2);
+  expect(shots.filter((s) => !s.charged)).toHaveLength(1);
+  expect(await chargeFill(page, 2)).toMatchObject({ frac: 0, armed: false });
+});
+
+test('v2: the charge bar is mirrored for a lefty top seat on a ?wave= start, and works solo', async ({ page }) => {
+  await gotoGame(page);
+  await page.evaluate(() => localStorage.setItem('starSlingers.lefty', 'p1'));
+  await gotoGame(page, '?wave=4');
+  expect(await lefty(page)).toBe('p1');
+  const L = await v2Layout(page, 1);
+  const t = await touchscreen(page);
+  await t.down(1, L.fire.x, L.fire.y);
+  await stepGame(page, 16, HALF_FRAMES);
+  let fill = await chargeFill(page, 1);
+  const half = (HALF_FRAMES * 16) / CHARGE.fullMs;
+  expect(fill.frac).toBeCloseTo(half, 5);
+  expect(fill.armed).toBe(false);
+  // The top seat's bar is the bottom seat's, rotated 180° about the field centre.
+  expectTipAt(fill, mirrored(expectedTip(half, 90)));
+  await stepGame(page, 16, FULL_FRAMES - HALF_FRAMES);
+  fill = await chargeFill(page, 1);
+  expect(fill.armed).toBe(true);
+  expectTipAt(fill, mirrored(expectedTip(1, 90)));
+  await t.up(1);
+  expect((await liveShots(page)).filter((s) => s.charged && s.player === 'p1')).toHaveLength(1);
+
+  // Solo: the one seat's bar climbs the same way.
+  await gotoGame(page, '', { p2: 'normal' });
+  const S = await v2Layout(page, 2);
+  await t.down(1, S.fire.x, S.fire.y);
+  await stepGame(page, 16, HALF_FRAMES);
+  fill = await chargeFill(page, 2);
+  expect(fill.frac).toBeCloseTo(half, 5);
+  expectTipAt(fill, expectedTip(half, 90));
+  await t.up(1);
+});
+
+test('v2: an empty FIRE pool builds no charge: no bar, not armed, the release fires nothing', async ({ page }) => {
+  await gotoGame(page);
+  const L = await v2Layout(page, 2);
+  const t = await touchscreen(page);
+  for (let i = 0; i < AMMO.max; i++) await tap(page, t, L.fire);
+  expect(await ammo(page, 2)).toBe(0);
+  await countShots(page);
+  // The pool's regen clock started at the first tap (~240ms ago): a hold just
+  // past a full charge (~650ms) ends before the refill at AMMO_REGEN_MS.
+  await t.down(1, L.fire.x, L.fire.y);
+  await stepGame(page, 16, FULL_FRAMES + 2);
+  expect(await ammo(page, 2)).toBe(0);
+  expect(await chargeFill(page, 2)).toMatchObject({ frac: 0, armed: false });
+  await t.up(1);
+  expect(await fired(page)).toBe(0);
+
+  // Still holding when a round comes back: the charge climbs from there.
+  await t.down(1, L.fire.x, L.fire.y);
+  expect((await stepUntil(page, `s.__debug.ammo(2) > 0`, 200)).done).toBe(true);
+  await stepGame(page, 16, HALF_FRAMES);
+  const fill = await chargeFill(page, 2);
+  expect(fill.frac).toBeGreaterThan(0);
+  expect(fill.frac).toBeLessThanOrEqual(((HALF_FRAMES + 1) * 16) / CHARGE.fullMs); // ≤ a frame's slack
+  expect(fill.armed).toBe(false);
+  await t.up(1);
+  expect(await fired(page)).toBe(1);
 });

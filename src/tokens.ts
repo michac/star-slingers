@@ -72,6 +72,7 @@ export const FONTS = {
 export const STROKES = {
   rangeArc: { width: 2, alpha: 0.8, dash: 3, gap: 7 }, // aim pad's range arc (mock .sling-range-*)
   chargeArc: { width: 2, alpha: 0.95 }, // B35: FIRE's solid charge ring (base + charge fill)
+  chargeFill: { width: 3, alpha: 0.95 }, // #51: FIRE's charge bar up the dotted aim line
   trajectory: { width: 2, alpha: 0.85, dash: 2, gap: 7 }, // .trajectory
   rock: { width: 2.5 }, // .rock
   rockTough: { width: 4 }, // the two-hit rock's heavier rim (#25)
