@@ -275,8 +275,8 @@ export class TwoThumbControl {
   /** FIRE's charge as the aim-line fill shows it (#51): `frac` 0→1 while FIRE
    *  is held, `armed` at full, and the fill's leading edge in world space. */
   chargeFill(): { frac: number; armed: boolean; tip: Point } {
-    const frac = this.held === 'fire' ? this.charge : 0;
-    return { frac, armed: frac >= 1, tip: this.toSeat(this.fillPoint(frac)) };
+    const frac = this.charge; // non-zero only while FIRE is held
+    return { frac, armed: frac >= 1, tip: this.toSeat(this.aimLinePoint(frac)) };
   }
 
   /** World-space centres + radii of this seat's controls. */
@@ -446,9 +446,9 @@ export class TwoThumbControl {
     return { x: Math.cos(a), y: -Math.sin(a) };
   }
 
-  /** Seat-frame point `frac` of the way along the dotted aim line. */
-  private fillPoint(frac: number): Point {
-    const d = this.seatDir();
+  /** Seat-frame point `frac` of the way along the dotted aim line: 0 is its
+   *  near end, 1 its far end. The line and the charge bar both use it. */
+  private aimLinePoint(frac: number, d: Point = this.seatDir()): Point {
     const along = SLING.trajectoryGap + frac * SLING.trajectoryMax;
     return { x: this.launcher.x + d.x * along, y: this.launcher.y + d.y * along };
   }
@@ -589,11 +589,11 @@ export class TwoThumbControl {
     // Fixed-length dotted trajectory; dim at rest, bright while in use.
     const traj = STROKES.trajectory;
     const { x: lx, y: ly } = this.launcher;
-    const near = SLING.trajectoryGap;
-    const far = SLING.trajectoryGap + SLING.trajectoryMax;
+    const near = this.aimLinePoint(0, dir);
+    const far = this.aimLinePoint(1, dir);
     g.lineStyle(traj.width, color, active ? traj.alpha : traj.alpha * CONTROLS_V2.trajectoryRestFrac);
-    drawDashedLine(g, lx + dir.x * near, ly + dir.y * near, lx + dir.x * far, ly + dir.y * far, traj.dash, traj.gap);
-    if (this.held === 'fire' && this.charge > 0) this.drawChargeFill();
+    drawDashedLine(g, near.x, near.y, far.x, far.y, traj.dash, traj.gap);
+    if (this.charge > 0) this.drawChargeFill(near, this.aimLinePoint(this.charge, dir));
 
     // Pad knob along the current aim (brighter while the thumb is on it).
     const { r, knobR, knobFrac } = CONTROLS_V2.pad;
@@ -636,12 +636,10 @@ export class TwoThumbControl {
   /** The charge bar up the dotted aim line (#51): a solid violet run from the
    *  line's near end to `charge` of the way out, with a round head at its
    *  leading edge, so it meets the line's end at full charge. */
-  private drawChargeFill(): void {
+  private drawChargeFill(from: Point, to: Point): void {
     const g = this.dynamicGfx;
     const { width, alpha: base } = STROKES.chargeFill;
     const alpha = this.chargeAlpha(base);
-    const from = this.fillPoint(0);
-    const to = this.fillPoint(this.charge);
     g.lineStyle(width, COLORS.charge, alpha);
     g.lineBetween(from.x, from.y, to.x, to.y);
     g.fillStyle(COLORS.charge, alpha);

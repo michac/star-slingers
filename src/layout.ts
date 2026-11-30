@@ -30,7 +30,7 @@ export const SLING = {
 export const CHARGE = {
   fullMs: 600, // hold FIRE this long to reach full charge
   // Armed "ready" pulse (sine off elapsed ms): a steady brightness breath on the
-  // full charge-color ring so the player can see the shot is armed.
+  // full charge ring and bar so the player can see the shot is armed.
   pulseW: 0.012, // rad/ms (period ~520ms)
   armedPulseDepth: 0.25, // ± this fraction of the ring's and the bar's alpha at full charge
   fillHeadR: 3, // radius of the round head at the aim-line bar's leading edge (#51)
