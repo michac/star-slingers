@@ -1,7 +1,7 @@
 /**
  * draw.ts — Graphics stroke helpers for the seat controls (TwoThumbControl)
- * and the fleet textures, star corners for the icons, the enemy lane's static
- * band, and the small grey "that did nothing" spark a refused hit throws.
+ * and the fleet textures, star corners for the icons, and the enemy lane's
+ * static band.
  * Phaser Graphics has no native dash, so dashes are walked by hand; solid arcs
  * are one stroked path.
  */

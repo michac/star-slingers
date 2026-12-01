@@ -3,7 +3,7 @@
  * the beam's top-most target and its crosshair (#27), the command ship's drop, ?boss.
  * Shared harness and the console gate: ./helpers.ts.
  */
-import { test, expect, SCENE, debug, gotoGame, shot, stepGame, stepUntil, fire, escortsAlive, hitEscort, escortLocks, enterBoss, shieldLinks, healthBars, fleetStates, loseShips, failVisible, effects, effectsDelta, type Page } from './helpers';
+import { test, expect, SCENE, debug, gotoGame, shot, stepGame, stepUntil, fire, escortsAlive, hitEscort, escortLocks, enterBoss, shieldLinks, healthBars, fleetStates, loseShips, failVisible, effects, effectsDelta, NO_EFFECTS, chipDir, type Page } from './helpers';
 
 import { BOSS_DROPS } from '../src/waves';
 import { BOSS_LAYOUT } from '../src/layout';
@@ -200,18 +200,17 @@ test('a charged round that only adds an escort lock stops there', async ({ page 
 test('#53: an escort lock and a boss chip throw metal sparks; a duplicate lock, a plain round on the boss and the web show the blocked ✕', async ({ page }) => {
   await gotoGame(page);
   await enterBoss(page);
-  const none = { booms: 0, rockChips: 0, metalChips: 0, blocked: 0 };
 
   // A first lock on escort 2 is a hit that counts: metal sparks.
   let before = await effects(page);
   expect((await chargedAtEscort(page, 2)).locks).toBe(1);
   let after = await effects(page);
-  expect(effectsDelta(before, after)).toEqual({ ...none, metalChips: 1 });
+  expect(effectsDelta(before, after)).toEqual({ ...NO_EFFECTS, metalChips: 1 });
   expect(after.lastChip!.kind).toBe('metal');
   // The same seat again is a duplicate lock: the ✕, no sparks.
   before = after;
   expect((await chargedAtEscort(page, 2)).locks).toBe(1);
-  expect(effectsDelta(before, await effects(page))).toEqual({ ...none, blocked: 1 });
+  expect(effectsDelta(before, await effects(page))).toEqual({ ...NO_EFFECTS, blocked: 1 });
 
   // A plain round into the middle of a live web link: the web takes it, with the ✕.
   before = await effects(page);
@@ -229,7 +228,7 @@ test('#53: an escort lock and a boss chip throw metal sparks; a duplicate lock, 
     return { steps, bossHp: s.__debug.bossHp() };
   });
   expect(webSpent.steps).toBeLessThan(15); // spent at the link, ~10 steps out
-  expect(effectsDelta(before, await effects(page))).toEqual({ ...none, blocked: 1 });
+  expect(effectsDelta(before, await effects(page))).toEqual({ ...NO_EFFECTS, blocked: 1 });
 
   // Through a gap (escort 2 downed), a plain round on the boss is the ✕, and a
   // charged one chips it: metal sparks on its left rim, flung back left.
@@ -242,13 +241,13 @@ test('#53: an escort lock and a boss chip throw metal sparks; a duplicate lock, 
   };
   before = await effects(page);
   await shoot('{}');
-  expect(effectsDelta(before, await effects(page))).toEqual({ ...none, blocked: 1 });
+  expect(effectsDelta(before, await effects(page))).toEqual({ ...NO_EFFECTS, blocked: 1 });
   before = await effects(page);
   await shoot('{ charged: true }');
   after = await effects(page);
   expect(await bossHp(page)).toBe(hpStart - 1);
-  expect(effectsDelta(before, after)).toEqual({ ...none, metalChips: 1 });
-  expect(Math.cos((after.lastChip!.angleDeg * Math.PI) / 180)).toBeLessThan(-0.9);
+  expect(effectsDelta(before, after)).toEqual({ ...NO_EFFECTS, metalChips: 1 });
+  expect(chipDir(after).x).toBeLessThan(-0.9);
   // The chip flashes the boss white, briefly (BOSS_LAYOUT.hitFlashMs, on the update clock).
   const tinted = () => page.evaluate(`${SCENE}.bossEncounter.boss.sprite.isTinted`) as Promise<boolean>;
   expect(await tinted()).toBe(true);

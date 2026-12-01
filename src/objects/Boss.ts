@@ -105,8 +105,7 @@ export class Boss {
       this.flashMs = BOSS_LAYOUT.hitFlashMs;
       return 'damaged';
     }
-    this.flashMs = 0;
-    this.sprite.clearTint(); // a mid-flash kill fades out in its real colours
+    this.clearFlash(); // a mid-flash kill fades out in its real colours
     this.active = false;
     (this.sprite.body as Phaser.Physics.Arcade.Body).enable = false;
     this.scene.tweens.add({
@@ -136,14 +135,18 @@ export class Boss {
   /** Off the field (the encounter's skips and jumps). */
   park(): void {
     this.scene.tweens.killTweensOf(this.sprite);
-    this.flashMs = 0;
-    this.sprite.clearTint();
+    this.clearFlash();
     this.active = false;
     this.entering = false;
     this.sprite.setVisible(false);
     const body = this.sprite.body as Phaser.Physics.Arcade.Body;
     body.stop();
     body.enable = false;
+  }
+
+  private clearFlash(): void {
+    this.flashMs = 0;
+    this.sprite.clearTint();
   }
 
   private defeated(): void {

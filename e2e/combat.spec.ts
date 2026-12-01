@@ -2,7 +2,7 @@
  * combat.spec.ts — rocket vs asteroid: boot, hits, score, FIRE damage + charged pass-through, the SPECIAL missile, splitters, hp.
  * Shared harness and the console gate: ./helpers.ts.
  */
-import { test, expect, SCENE, gotoGame, score, clearField, shot, stepGame, stepUntil, fieldRock, fire, healthBars, touchscreen, v2Layout, liveShots, effects, effectsDelta, type Page } from './helpers';
+import { test, expect, SCENE, gotoGame, score, clearField, shot, stepGame, stepUntil, fieldRock, fire, healthBars, touchscreen, v2Layout, liveShots, effects, effectsDelta, NO_EFFECTS, chipDir, type Page } from './helpers';
 import { GAME_WIDTH, HEALTH_BAR, MISSILE } from '../src/layout';
 import { ASTEROID_KIND } from '../src/waves';
 
@@ -308,24 +308,24 @@ test('#53: a hit that hurts a rock without killing it throws rock chips back at 
   await fireRound(page, false);
   expect((await stepUntil(page, `s.__debug.asteroidHp(0) === 2`, 120)).done).toBe(true);
   let after = await effects(page);
-  expect(effectsDelta(before, after)).toEqual({ booms: 0, rockChips: 1, metalChips: 0, blocked: 0 });
+  expect(effectsDelta(before, after)).toEqual({ ...NO_EFFECTS, rockChips: 1 });
   expect(after.lastChip).toMatchObject({ kind: 'rock' });
   expect(after.lastChip!.x).toBeCloseTo(250 - rockR, 0);
   expect(after.lastChip!.y).toBeCloseTo(300, 0);
-  expect(Math.cos((after.lastChip!.angleDeg * Math.PI) / 180)).toBeLessThan(-0.9);
+  expect(chipDir(after).x).toBeLessThan(-0.9);
 
   // A missile that hurts it chips it too.
   before = after;
   await page.evaluate(`(() => { const r = ${SCENE}.rockets.fire('rocket-p1', 170, 300, 400, 0, 'p1', { missile: true, target: null }); r.setData('armAt', 1e9); })()`);
   expect((await stepUntil(page, `s.__debug.asteroidHp(0) === 1`, 120)).done).toBe(true);
   after = await effects(page);
-  expect(effectsDelta(before, after)).toEqual({ booms: 0, rockChips: 1, metalChips: 0, blocked: 0 });
+  expect(effectsDelta(before, after)).toEqual({ ...NO_EFFECTS, rockChips: 1 });
 
   // The kill: the full break, and no hit burst on top of it.
   before = after;
   await fireRound(page, false);
   expect((await stepUntil(page, `s.__debug.score() >= 10`, 120)).done).toBe(true);
-  expect(effectsDelta(before, await effects(page))).toEqual({ booms: 1, rockChips: 0, metalChips: 0, blocked: 0 });
+  expect(effectsDelta(before, await effects(page))).toEqual({ ...NO_EFFECTS, booms: 1 });
 });
 
 test('a health bar near the right edge flips to the rock\'s left side', async ({ page }) => {

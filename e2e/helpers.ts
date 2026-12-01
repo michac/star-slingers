@@ -300,6 +300,14 @@ export type Effects = {
   lastChip: { x: number; y: number; angleDeg: number; kind: 'rock' | 'metal' } | null;
 };
 export const effects = (page: Page) => page.evaluate(`${SCENE}.__debug.effects()`) as Promise<Effects>;
+/** No effects fired: spread it and set the counts a case expects, e.g.
+ *  `{ ...NO_EFFECTS, rockChips: 1 }`, to compare with effectsDelta(). */
+export const NO_EFFECTS = { booms: 0, rockChips: 0, metalChips: 0, blocked: 0 };
+/** The latest hit burst's cone direction as a unit vector (y-down). */
+export const chipDir = (e: Effects) => {
+  const a = (e.lastChip!.angleDeg * Math.PI) / 180;
+  return { x: Math.cos(a), y: Math.sin(a) };
+};
 /** What fired between two effects() reads, as counts (lastChip from `after`). */
 export const effectsDelta = (before: Effects, after: Effects) => ({
   booms: after.booms - before.booms,
