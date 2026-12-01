@@ -3,8 +3,10 @@
  * other holds a fire button.
  *
  *  - FIRE (the railgun): press starts the draw (the nocked rocket pulls back
- *    along the aim and a charge ring fills round the button); release fires at
- *    the fixed SLING.maxSpeed. Held ≥ CHARGE.fullMs, release fires a charged round.
+ *    along the aim, a charge ring fills round the button and a violet bar runs
+ *    up the dotted aim line, #51); release fires at the fixed SLING.maxSpeed.
+ *    Held ≥ CHARGE.fullMs, release fires a charged round. An empty FIRE pool
+ *    builds no charge.
  *  - SPECIAL (#22): while held, rings the enemy the seat's current special would
  *    take; release fires it. Never charges. Its icon is drawn from SPECIALS by
  *    the current mode, and dims while its pool is empty.
@@ -270,6 +272,13 @@ export class TwoThumbControl {
     this.specialIconGfx.setY(slide * (1 - t));
   }
 
+  /** FIRE's charge as the aim-line fill shows it (#51): `frac` 0→1 while FIRE
+   *  is held, `armed` at full, and the fill's leading edge in world space. */
+  chargeFill(): { frac: number; armed: boolean; tip: Point } {
+    const frac = this.charge; // non-zero only while FIRE is held
+    return { frac, armed: frac >= 1, tip: this.toSeat(this.aimLinePoint(frac)) };
+  }
+
   /** World-space centres + radii of this seat's controls. */
   worldLayout(): { anchor: Point; fire: Circle; special: Circle; pad: Circle; swap: Circle } {
     return {
@@ -361,8 +370,9 @@ export class TwoThumbControl {
       this.swapHeldMs += deltaMs;
       if (this.swapHeldMs >= CONTROLS_V2.swap.holdMs) this.toggleLefty();
     }
-    if (this.held === 'fire') this.charge = Math.min(1, this.charge + deltaMs / CHARGE.fullMs);
     const canFire = this.config.canFire('fire');
+    // An empty pool builds no charge (#51); a refill mid-hold climbs from there.
+    if (this.held === 'fire' && canFire) this.charge = Math.min(1, this.charge + deltaMs / CHARGE.fullMs);
     if (this.carouselLeft > 0) {
       this.carouselLeft = Math.max(0, this.carouselLeft - deltaMs);
       this.placeCarousel();
@@ -434,6 +444,13 @@ export class TwoThumbControl {
   private seatDir(): Point {
     const a = this.aimDeg * DEG;
     return { x: Math.cos(a), y: -Math.sin(a) };
+  }
+
+  /** Seat-frame point `frac` of the way along the dotted aim line: 0 is its
+   *  near end, 1 its far end. The line and the charge bar both use it. */
+  private aimLinePoint(frac: number, d: Point = this.seatDir()): Point {
+    const along = SLING.trajectoryGap + frac * SLING.trajectoryMax;
+    return { x: this.launcher.x + d.x * along, y: this.launcher.y + d.y * along };
   }
 
   private worldDir(): Point {
@@ -554,7 +571,7 @@ export class TwoThumbControl {
     g.fillTriangle(cx - w * 0.75, tail + 2, cx + w * 0.75, tail + 2, cx, cy + r * 0.66);
   }
 
-  /** Trajectory, pad knob, pressed highlight + charge ring, nocked rocket. */
+  /** Trajectory + charge bar, pad knob, pressed highlight + charge ring, nocked rocket. */
   private drawDynamic(): void {
     const { color } = this.config;
     const g = this.dynamicGfx;
@@ -572,10 +589,11 @@ export class TwoThumbControl {
     // Fixed-length dotted trajectory; dim at rest, bright while in use.
     const traj = STROKES.trajectory;
     const { x: lx, y: ly } = this.launcher;
-    const near = SLING.trajectoryGap;
-    const far = SLING.trajectoryGap + SLING.trajectoryMax;
+    const near = this.aimLinePoint(0, dir);
+    const far = this.aimLinePoint(1, dir);
     g.lineStyle(traj.width, color, active ? traj.alpha : traj.alpha * CONTROLS_V2.trajectoryRestFrac);
-    drawDashedLine(g, lx + dir.x * near, ly + dir.y * near, lx + dir.x * far, ly + dir.y * far, traj.dash, traj.gap);
+    drawDashedLine(g, near.x, near.y, far.x, far.y, traj.dash, traj.gap);
+    if (this.charge > 0) this.drawChargeFill(near, this.aimLinePoint(this.charge, dir));
 
     // Pad knob along the current aim (brighter while the thumb is on it).
     const { r, knobR, knobFrac } = CONTROLS_V2.pad;
@@ -612,12 +630,30 @@ export class TwoThumbControl {
     const ring = STROKES.chargeArc;
     this.dynamicGfx.lineStyle(RING_WIDTH, this.config.color, ring.alpha);
     this.dynamicGfx.strokeCircle(this.fire.x, this.fire.y, this.fire.r + CONTROLS_V2.chargeRingGap);
-    let alpha: number = ring.alpha;
-    if (this.charge >= 1) {
-      const pulse = Math.sin(this.elapsed * CHARGE.pulseW);
-      alpha = Phaser.Math.Clamp(ring.alpha * (1 + CHARGE.armedPulseDepth * pulse), 0, 1);
-    }
-    this.drawSweep(this.fire, this.charge, alpha);
+    this.drawSweep(this.fire, this.charge, this.chargeAlpha(ring.alpha));
+  }
+
+  /** The charge bar up the dotted aim line (#51): a solid violet run from the
+   *  line's near end to `charge` of the way out, with a round head at its
+   *  leading edge, so it meets the line's end at full charge. */
+  private drawChargeFill(from: Point, to: Point): void {
+    const g = this.dynamicGfx;
+    const { width, alpha: base } = STROKES.chargeFill;
+    const alpha = this.chargeAlpha(base);
+    g.lineStyle(width, COLORS.charge, alpha);
+    g.lineBetween(from.x, from.y, to.x, to.y);
+    g.fillStyle(COLORS.charge, alpha);
+    g.fillCircle(to.x, to.y, CHARGE.fillHeadR);
+  }
+
+  /** A charge cue's alpha: `base` while charging; once armed it breathes,
+   *  dipping from `base` by up to `armedPulseDepth` and back (never above
+   *  `base`, so a near-opaque cue doesn't clip flat at 1). The ring and the
+   *  line's bar share it, so they breathe in step. */
+  private chargeAlpha(base: number): number {
+    if (this.charge < 1) return base;
+    const dip = (1 - Math.sin(this.elapsed * CHARGE.pulseW)) / 2; // 0→1
+    return base * (1 - CHARGE.armedPulseDepth * dip);
   }
 
   /** The charge violet sweeping clockwise from the top round a control, `frac`

@@ -117,7 +117,7 @@ textures, tokens).
   and paired-in-co-op damage, no SPECIAL hurts it, the fleet wipe, the burst, its clear and pod drop), `join.spec.ts` (the join screen: join, Easy/Normal,
   countdown, leaving, Easy's unlimited ammo, Try again keeps the lineup, a win returns to it),
   `fleet.spec.ts` (the colony fleet: sublane contact, harmless pass, all-four-lost fail, shield regen + rebuild,
-  sublane spawn spread, splitter children in the lane, the starfield), `solo.spec.ts` (one joined seat), `controls-v2.spec.ts` (two-thumb buttons + drag aim, the two ammo pools),
+  sublane spawn spread, splitter children in the lane, the starfield), `solo.spec.ts` (one joined seat), `controls-v2.spec.ts` (two-thumb buttons + drag aim, the two ammo pools, the charge bar up the aim line),
   `upgrades.spec.ts` (boss upgrade pods, the SPECIAL swipe between modes, triple missile, detonator, Try again's kept
   specials) and `haptics.spec.ts`. The shared harness is `e2e/helpers.ts`: `gotoGame` (by default it skips the
   join screen with both seats Normal; pass a lineup, or `'join'` to stop on it), `stepGame`/`stepUntil`, `fieldRock`, `enterBoss`,
@@ -138,8 +138,8 @@ textures, tokens).
   one CDP round-trip, not one per frame). This sidesteps the ~10× headless game-time skew that made
   the old wall-clock waits flaky (B36); the suite is green on `--repeat-each=5`. NB Phaser's
   TweenManager is **wall-clock driven** and does *not* advance under stepping, so the boss slide-in is
-  skipped with the `__debug.snapBossIn()` hook, which `enterBoss()` wraps. **Speed** (~57s for the
-  104 cases, ~1.2 min at `--repeat-each=3`): headless swiftshader makes rendering pathologically slow,
+  skipped with the `__debug.snapBossIn()` hook, which `enterBoss()` wraps. **Speed** (~1 min for the
+  110 cases, ~1.2 min at `--repeat-each=3`): headless swiftshader makes rendering pathologically slow,
   so (a) the `smoke-*.png`
   eyeball frames are **opt-in** (`SMOKE_SHOTS=1 npm test`) — a screenshot is a ~7s ReadPixels render —
   and (b) `gotoGame()` **parks the RAF loop right after boot**, because any `page.evaluate` that runs

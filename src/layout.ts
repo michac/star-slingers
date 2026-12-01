@@ -20,16 +20,20 @@ export const SLING = {
  * Charged shot (#22) — FIRE is the railgun. Hold it to a full charge for a
  * charged round: double damage (`DAMAGE.charged`), and it carries on along its
  * line past a target only if that hit kills it; it stops in anything it doesn't
- * kill. Charge fills over `fullMs` of held game time. The cue is a ring round the FIRE button that sweeps in the charge
- * violet, then breathes when armed (no text, orientation-neutral). All
- * code-drawn (Graphics), no postFX.
+ * kill. Charge fills over `fullMs` of held game time, and only while FIRE's pool
+ * has a round to fire (#51). Two cues, both in the charge violet: a ring round
+ * the FIRE button that sweeps clockwise, and a solid bar with a round head
+ * that runs up the dotted aim line from the launcher, meeting its far end at
+ * full charge (#51: a thumb covers the ring). Once armed both breathe, in step
+ * (no text, orientation-neutral). All code-drawn (Graphics), no postFX.
  */
 export const CHARGE = {
   fullMs: 600, // hold FIRE this long to reach full charge
   // Armed "ready" pulse (sine off elapsed ms): a steady brightness breath on the
-  // full charge-color ring so the player can see the shot is armed.
+  // full charge ring and bar so the player can see the shot is armed.
   pulseW: 0.012, // rad/ms (period ~520ms)
-  armedPulseDepth: 0.25, // ± this fraction of the arc alpha at full charge
+  armedPulseDepth: 0.25, // armed, the ring's and the bar's alpha dips by up to this fraction and back
+  fillHeadR: 3, // radius of the round head at the aim-line bar's leading edge (#51)
 } as const;
 
 export const P1_ANCHOR = { x: 180, y: 100 } as const; // top player
