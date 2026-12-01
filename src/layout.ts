@@ -295,6 +295,48 @@ export const EXPLOSION = {
 } as const;
 
 /**
+ * Hit burst (#53): a damaging hit that doesn't kill throws a small burst out of
+ * the struck face, inside a cone round the surface normal at the impact point
+ * (so the debris flies back toward the shooter). Rock chips for asteroids (a
+ * few B29 shards plus white sparks), metal sparks for ships. A fixed size on
+ * every target and far fewer, slower, shorter-lived particles than the kill's
+ * EXPLOSION, so a kill still reads as a kill. Two shared emitters, no postFX.
+ */
+export const HIT_BURST = {
+  coneDeg: 50, // half-angle round the outward normal
+  // Rock chips: B29 shards (their own motion) plus a few of the sparks below.
+  rock: {
+    shards: 5,
+    sparks: 3,
+    shardSpeed: { min: 30, max: 80 },
+    shardLifespan: { min: 260, max: 420 },
+    shardScale: { start: 0.36, end: 0.08 },
+    gravityY: 64, // the same fall as the kill's debris
+  },
+  // Metal: sparks only.
+  metal: { sparks: 9 },
+  // One shared spark emitter serves both kinds.
+  sparks: {
+    speed: { min: 50, max: 130 },
+    lifespan: { min: 160, max: 320 },
+    scale: { start: 0.45, end: 0 },
+  },
+} as const;
+
+/** Blocked hit (#53): a red ✕ where a shot did nothing (the shield web, a
+ *  duplicate escort lock, the giant refusing a plain round or missile, a plain
+ *  round or missile on the boss). It pops in big, settles, holds, then fades. */
+export const BLOCKED_MARK = {
+  arm: 7, // half the ✕'s width
+  width: 3,
+  depth: EXPLOSION.depth,
+  popFrom: 1.7,
+  popMs: 110,
+  holdMs: 220,
+  fadeMs: 200,
+} as const;
+
+/**
  * Shot trail, ported 1:1 from the locked prototype
  * `prototype/reference/shot-trail.ts`. All additive filled quads — no postFX,
  * no particles. An `afterimage` (thin near-constant-width violet line over the
@@ -496,6 +538,7 @@ export const BOSS_LAYOUT = {
   /** The crosshair marking the fleet ship the beam will hit (#27), while the
    *  charge fills: a ring with four ticks, pulsing. */
   targetMark: { r: 26, tick: 8, width: 2.5, pulseMs: 600, minAlpha: 0.35 },
+  hitFlashMs: 90, // a charged round that chips it flashes it white this long (#53; update's delta)
   escort: {
     radius: 17, // collision + orbit size
     formationRadius: 92, // fixed clearance: the rotating shield web never clips the boss

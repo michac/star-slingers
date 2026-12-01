@@ -9,6 +9,19 @@ import type { Escort } from './Escort';
 
 type Link = { ax: number; ay: number; bx: number; by: number };
 
+/** A rocket's path over this frame, centre to centre: from its body's
+ *  frame-start position to where the physics step left it. Arcade moves the
+ *  body during the physics step but only copies it onto the sprite in
+ *  postUpdate, after scene.update, so rocket.x/y still holds the frame-start
+ *  position here. prevFrame is the body's TOP-LEFT at frame start (prev only
+ *  covers the last of several steps), so shift it to the centre; body.center
+ *  is already post-step. The web's hit test sweeps it, and the scene puts the
+ *  blocked ✕ (#53) at its middle. */
+export function frameSweep(rocket: Phaser.Physics.Arcade.Sprite): { ax: number; ay: number; bx: number; by: number } {
+  const body = rocket.body as Phaser.Physics.Arcade.Body;
+  return { ax: body.prevFrame.x + body.halfWidth, ay: body.prevFrame.y + body.halfHeight, bx: body.center.x, by: body.center.y };
+}
+
 export class ShieldWeb {
   private readonly art: Phaser.GameObjects.Graphics;
   private links: Link[] = [];
@@ -44,19 +57,14 @@ export class ShieldWeb {
    * shot isn't stopped early. The sweep keeps a fast shot from slipping through
    * a link between frames. */
   blocks(rocket: Phaser.Physics.Arcade.Sprite): boolean {
-    const body = rocket.body as Phaser.Physics.Arcade.Body;
-    // Arcade moves the body during the physics step but only copies it onto the
-    // sprite in postUpdate, after scene.update, so rocket.x/y still holds the
-    // frame-start position here. Sweep the body instead: prevFrame is its
-    // TOP-LEFT at frame start (prev only covers the last of several steps), so
-    // shift it to the center; body.center is already post-step.
-    const px = body.prevFrame.x + body.halfWidth, py = body.prevFrame.y + body.halfHeight;
+    // Sweep the body's path over this frame, not rocket.x/y (see frameSweep).
+    const { ax: px, ay: py, bx: cx, by: cy } = frameSweep(rocket);
     // The texture's width runs along local x = (cos θ, sin θ) and its length
     // along local y = (-sin θ, cos θ). Its half-extent along a link normal n is
     // the support of that rotated box: halfW·|n·x| + halfH·|n·y|.
     const cos = Math.cos(rocket.rotation), sin = Math.sin(rocket.rotation);
     const halfW = rocket.displayWidth / 2, halfH = rocket.displayHeight / 2;
-    return this.sweepHits(px, py, body.center.x, body.center.y, (link) => {
+    return this.sweepHits(px, py, cx, cy, (link) => {
       const len = Math.hypot(link.bx - link.ax, link.by - link.ay) || 1;
       const nx = -(link.by - link.ay) / len, ny = (link.bx - link.ax) / len;
       return halfW * Math.abs(nx * cos + ny * sin) + halfH * Math.abs(-nx * sin + ny * cos);

@@ -3,9 +3,10 @@
  * the beam's top-most target and its crosshair (#27), the command ship's drop, ?boss.
  * Shared harness and the console gate: ./helpers.ts.
  */
-import { test, expect, SCENE, debug, gotoGame, shot, stepGame, stepUntil, fire, escortsAlive, hitEscort, escortLocks, enterBoss, shieldLinks, healthBars, fleetStates, loseShips, failVisible, type Page } from './helpers';
+import { test, expect, SCENE, debug, gotoGame, shot, stepGame, stepUntil, fire, escortsAlive, hitEscort, escortLocks, enterBoss, shieldLinks, healthBars, fleetStates, loseShips, failVisible, effects, effectsDelta, NO_EFFECTS, chipDir, type Page } from './helpers';
 
 import { BOSS_DROPS } from '../src/waves';
+import { BOSS_LAYOUT } from '../src/layout';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -194,6 +195,82 @@ test('a charged round that only adds an escort lock stops there', async ({ page 
   expect(result.locks).toBe(1); // P1's lock added, escort still up
   expect(result.steps).toBeLessThan(10); // spent on the escort, not flying on
   expect(result.bossHp).toBe(hpStart);
+});
+
+test('#53: an escort lock and a boss chip throw metal sparks; a duplicate lock, a plain round on the boss and the web show the blocked ✕', async ({ page }) => {
+  await gotoGame(page);
+  await enterBoss(page);
+
+  // A first lock on escort 2 is a hit that counts: metal sparks.
+  let before = await effects(page);
+  expect((await chargedAtEscort(page, 2)).locks).toBe(1);
+  let after = await effects(page);
+  expect(effectsDelta(before, after)).toEqual({ ...NO_EFFECTS, metalChips: 1 });
+  expect(after.lastChip!.kind).toBe('metal');
+  // The same seat again is a duplicate lock: the ✕, no sparks.
+  before = after;
+  expect((await chargedAtEscort(page, 2)).locks).toBe(1);
+  expect(effectsDelta(before, await effects(page))).toEqual({ ...NO_EFFECTS, blocked: 1 });
+
+  // A plain round into the middle of a live web link: the web takes it, with the ✕.
+  before = await effects(page);
+  const webSpent = await page.evaluate(() => {
+    const w = window as any;
+    const s = w.__game.scene.keys['Sandbox'];
+    const b = s.bossEncounter.boss.sprite;
+    const l = s.__debug.webLinks().links[0];
+    const mx = (l.ax + l.bx) / 2, my = (l.ay + l.by) / 2;
+    const len = Math.hypot(mx - b.x, my - b.y);
+    const ux = (mx - b.x) / len, uy = (my - b.y) / len;
+    const r = s.rockets.fire('rocket-p1', mx + ux * 40, my + uy * 40, -ux * 250, -uy * 250, 'p1', {});
+    let steps = 0;
+    for (; steps < 40 && r.active; steps++) w.__step();
+    return { steps, bossHp: s.__debug.bossHp() };
+  });
+  expect(webSpent.steps).toBeLessThan(15); // spent at the link, ~10 steps out
+  expect(effectsDelta(before, await effects(page))).toEqual({ ...NO_EFFECTS, blocked: 1 });
+
+  // Through a gap (escort 2 downed), a plain round on the boss is the ✕, and a
+  // charged one chips it: metal sparks on its left rim, flung back left.
+  await hitEscort(page, 2, 'p2');
+  await stepGame(page, 16, 1);
+  const hpStart = await bossHp(page);
+  const shoot = async (opts: string) => {
+    await page.evaluate(`void ${SCENE}.rockets.fire('rocket-p1', 60, 370, 350, 0, 'p1', ${opts})`);
+    expect((await stepUntil(page, `s.rockets.group.countActive(true) === 0`, 40)).done).toBe(true);
+  };
+  before = await effects(page);
+  await shoot('{}');
+  expect(effectsDelta(before, await effects(page))).toEqual({ ...NO_EFFECTS, blocked: 1 });
+  before = await effects(page);
+  await shoot('{ charged: true }');
+  after = await effects(page);
+  expect(await bossHp(page)).toBe(hpStart - 1);
+  expect(effectsDelta(before, after)).toEqual({ ...NO_EFFECTS, metalChips: 1 });
+  expect(chipDir(after).x).toBeLessThan(-0.9);
+  // The chip flashes the boss white, briefly (BOSS_LAYOUT.hitFlashMs, on the update clock).
+  const tinted = () => page.evaluate(`${SCENE}.bossEncounter.boss.sprite.isTinted`) as Promise<boolean>;
+  expect(await tinted()).toBe(true);
+  await stepGame(page, 16, Math.ceil(BOSS_LAYOUT.hitFlashMs / 16) + 1);
+  expect(await tinted()).toBe(false);
+});
+
+test('#53: a detonator blast that gives an escort a lock throws metal sparks; one on a lock that seat already has shows the ✕', async ({ page }) => {
+  await gotoGame(page);
+  await enterBoss(page);
+  // A P2 bomb blown up right on escort 0 (the others are out of its reach).
+  const blastOnEscort0 = () =>
+    page.evaluate(`(() => { const e = ${SCENE}.bossEncounter.escorts[0].sprite; ${SCENE}.detonate(${SCENE}.rockets.fire('rocket-p2', e.x, e.y, 0, 0, 'p2', { bomb: true })); })()`);
+  let before = await effects(page);
+  await blastOnEscort0();
+  expect((await escortLocks(page))[0]).toBe(2);
+  const after = await effects(page);
+  expect(effectsDelta(before, after)).toEqual({ ...NO_EFFECTS, booms: 1, metalChips: 1 }); // the bomb's own boom, plus the lock's sparks
+  expect(after.lastChip!.kind).toBe('metal');
+  before = after;
+  await blastOnEscort0();
+  expect((await escortLocks(page))[0]).toBe(2);
+  expect(effectsDelta(before, await effects(page))).toEqual({ ...NO_EFFECTS, booms: 1, blocked: 1 });
 });
 
 test('boss shield web blocks rockets at the drawn edge', async ({ page }) => {

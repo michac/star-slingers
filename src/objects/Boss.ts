@@ -15,12 +15,19 @@ import { BOSS_LAYOUT, FLEET } from '../layout';
 import { BOSS } from '../waves';
 import { TEX } from './textures';
 
+/** What a rocket did to the boss (#53): a plain round, a missile, or any
+ *  round before it has parked is blocked (the scene draws the ✕); a charged
+ *  round chips a point ('damaged': hit sparks and a white flash) or takes its
+ *  last ('downed'). */
+export type BossHit = 'blocked' | 'damaged' | 'downed';
+
 export class Boss {
   readonly sprite: Phaser.Physics.Arcade.Sprite;
   readonly radius = BOSS_LAYOUT.radius;
   private hp = BOSS.hp;
   private active = false;
   private entering = false;
+  private flashMs = 0;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -81,12 +88,24 @@ export class Boss {
     this.entering = false;
   }
 
-  takeHit(charged: boolean): void {
+  /** The hit flash's countdown, on the encounter's update delta. */
+  update(deltaMs: number): void {
+    if (this.flashMs <= 0) return;
+    this.flashMs -= deltaMs;
+    if (this.flashMs <= 0) this.sprite.clearTint();
+  }
+
+  takeHit(charged: boolean): BossHit {
     // B34: the web, not a boss ring/state gate, protects the command ship.
     // A charged round that reaches it through a missing link always chips 1 HP.
-    if (!charged || !this.isEntered) return;
+    if (!charged || !this.isEntered) return 'blocked';
     this.hp -= 1;
-    if (this.hp > 0) return;
+    if (this.hp > 0) {
+      this.sprite.setTintFill(COLORS.white);
+      this.flashMs = BOSS_LAYOUT.hitFlashMs;
+      return 'damaged';
+    }
+    this.clearFlash(); // a mid-flash kill fades out in its real colours
     this.active = false;
     (this.sprite.body as Phaser.Physics.Arcade.Body).enable = false;
     this.scene.tweens.add({
@@ -96,6 +115,7 @@ export class Boss {
       duration: 280,
       onComplete: () => this.defeated(),
     });
+    return 'downed';
   }
 
   /** A bright beam flashes from the boss to the ship it hits when a charge fires. */
@@ -115,12 +135,19 @@ export class Boss {
   /** Off the field (the encounter's skips and jumps). */
   park(): void {
     this.scene.tweens.killTweensOf(this.sprite);
+    this.clearFlash();
     this.active = false;
     this.entering = false;
     this.sprite.setVisible(false);
     const body = this.sprite.body as Phaser.Physics.Arcade.Body;
     body.stop();
     body.enable = false;
+  }
+
+  /** End a hit flash now (a kill, a park, or the fight lost mid-flash). */
+  clearFlash(): void {
+    this.flashMs = 0;
+    this.sprite.clearTint();
   }
 
   private defeated(): void {

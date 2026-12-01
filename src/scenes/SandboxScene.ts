@@ -22,11 +22,13 @@ import { BOMB, CONTROLS_V2, HAPTICS, MISSILE, seatPoint, SLING, sublaneOf, TRIPL
 import { isLefty, leftySetting, setSeatLefty } from '../controlsVariant';
 import { liveSeats, SEAT_DEFS, type Lineup, type SeatDef } from '../lineup';
 import { generateTextures } from '../objects/textures';
-import { drawLane, rejectSpark } from '../objects/draw';
+import { drawLane } from '../objects/draw';
 import { Starfield } from '../objects/Starfield';
 import { TwoThumbControl, type SeatSpecials, type ShotKind } from '../objects/TwoThumbControl';
 import { RocketPool, type PlayerId } from '../objects/Rocket';
-import { Explosions } from '../objects/Explosions';
+import { Explosions, type ChipKind } from '../objects/Explosions';
+import { impactFacing, impactFromShot } from '../objects/impact';
+import { frameSweep } from '../objects/ShieldWeb';
 import { Asteroid } from '../objects/Asteroid';
 import { PlayerHud } from '../objects/PlayerHud';
 import { ScoreKeeper } from '../objects/Score';
@@ -61,6 +63,9 @@ function splitPair(a: unknown, b: unknown): { rocket: Phaser.Physics.Arcade.Spri
 /** What a FIRE round, a missile or a blast can hurt and score (a rock, an enemy ship). */
 interface Shootable {
   readonly sprite: Phaser.Physics.Arcade.Sprite;
+  readonly radius: number;
+  /** Damage left to kill it: a drop without a kill is a damaging hit (#53). */
+  readonly hp: number;
   /** Deal `damage`; the points on a kill, else 0. */
   takeHit(damage: number): number;
 }
@@ -346,6 +351,8 @@ export class SandboxScene extends Phaser.Scene {
         // Defeat the current wave's boss: the giant pops (and bursts), the command ship goes down.
         defeatBoss: () => (this.waveDirector.wave.boss === 'giantAsteroid' ? this.giant.debugDefeat() : this.bossEncounter.debugDefeat()),
         hits: () => this.hitCount,
+        // Hit and kill effects fired so far (#53): booms, hit bursts by kind, blocked ✕s.
+        effects: () => ({ ...this.explosions.stats }),
         score: () => this.scoreKeeper.value,
         childrenAlive: () => this.asteroids.filter((a) => a.isChild && a.isActive).length,
         splitCount: () => this.waveDirector.splitCount,
@@ -468,7 +475,7 @@ export class SandboxScene extends Phaser.Scene {
     this.bossEncounter.update(delta); // boss fight (no-op outside wave 6)
     // Global web line collision (B34): a shot crossing a live link is spent
     // (a bomb blows up there, #26: RocketPool.end).
-    this.rockets.endWhere((rocket) => this.bossEncounter.blocksRocket(rocket));
+    this.rockets.endWhere(this.webStops);
     this.checkFleetContacts();
   }
 
@@ -558,11 +565,24 @@ export class SandboxScene extends Phaser.Scene {
     const r = BOMB.blastRadius;
     this.explosions.boom(x, y, r);
     buzz(HAPTICS.blastMs);
-    // inBlast skips anything still off the right edge (specialCanHit).
-    const blast = (t: Shootable & HomingTarget) => (inBlast(t, x, y, r) ? this.scoreHit(t, t.takeHit(DAMAGE.blast)) : 0);
-    for (const asteroid of this.asteroids) if (blast(asteroid) > 0) this.waveDirector.spawnChildren(asteroid);
-    for (const ship of this.squadron.ships) blast(ship);
-    this.bossEncounter.blastEscorts(x, y, r, player);
+    // inBlast skips anything still off the right edge (specialCanHit). A
+    // blast that hurts without killing (an hp-3 test rock) throws the hit
+    // burst out of the side facing it (#53).
+    const blast = (t: Shootable & HomingTarget, kind: ChipKind) => {
+      if (!inBlast(t, x, y, r)) return 0;
+      const face = impactFacing(t.sprite.x, t.sprite.y, t.radius, x, y);
+      const hpBefore = t.hp;
+      const pts = this.scoreHit(t, t.takeHit(DAMAGE.blast));
+      if (pts === 0 && t.hp < hpBefore) this.explosions.chip(face.x, face.y, face.angleDeg, kind);
+      return pts;
+    };
+    for (const asteroid of this.asteroids) if (blast(asteroid, 'rock') > 0) this.waveDirector.spawnChildren(asteroid);
+    for (const ship of this.squadron.ships) blast(ship, 'metal');
+    for (const { escort, hit } of this.bossEncounter.blastEscorts(x, y, r, player)) {
+      const face = impactFacing(escort.sprite.x, escort.sprite.y, escort.radius, x, y);
+      if (hit === 'locked') this.explosions.chip(face.x, face.y, face.angleDeg, 'metal');
+      else if (hit === 'rejected') this.explosions.blocked(face.x, face.y);
+    }
   }
 
   /** Record each live seat's special modes as the act's starting point (Try again, #26). */
@@ -652,7 +672,7 @@ export class SandboxScene extends Phaser.Scene {
     // A bomb touching a rock blows up there (#26); the blast does the damage.
     if (rocket.getData('bomb')) return this.detonate(rocket);
 
-    if (this.resolveShot(rocket, asteroid) > 0) {
+    if (this.resolveShot(rocket, asteroid, 'rock') > 0) {
       // Points mean a rocket-KILL (B30 splits only on a rocket-kill; a
       // fleet consume() never scores, so it never splits). Read position
       // now — the pop tween only scales/fades the sprite, never moves it.
@@ -662,13 +682,19 @@ export class SandboxScene extends Phaser.Scene {
 
   /** Shot rules (#22): a plain FIRE round or a missile deals its own damage, a
    *  charged round double, through the target's takeHit; then the shot is
-   *  spent (a charged kill carries on) and a kill scores where it was. Reads
-   *  the shot type BEFORE spendShot (recycle clears the rocket's flags).
+   *  spent (a charged kill carries on) and a kill scores where it was. A hit
+   *  that hurts without killing throws a `kind` hit burst (#53). Reads the
+   *  shot type BEFORE spendShot (recycle clears the rocket's flags).
    *  Returns the points. */
-  private resolveShot(rocket: Phaser.Physics.Arcade.Sprite, target: Shootable): number {
+  private resolveShot(rocket: Phaser.Physics.Arcade.Sprite, target: Shootable, kind: ChipKind): number {
     const charged = rocket.getData('charged') === true;
     const damage = charged ? DAMAGE.charged : rocket.getData('missile') ? DAMAGE.missile : DAMAGE.fire;
+    // Read before the hit: a popped bubble shrinks a ship's radius.
+    const { x, y } = target.sprite;
+    const radius = target.radius;
+    const hpBefore = target.hp;
     const pts = target.takeHit(damage);
+    if (pts === 0 && target.hp < hpBefore) this.shotFeedback(rocket, x, y, radius, kind);
     this.spendShot(rocket, charged, pts > 0);
     return this.scoreHit(target, pts);
   }
@@ -690,7 +716,7 @@ export class SandboxScene extends Phaser.Scene {
     if (!pair || !ship) return;
     const { rocket } = pair;
     if (rocket.getData('bomb')) return this.detonate(rocket);
-    this.resolveShot(rocket, ship);
+    this.resolveShot(rocket, ship, 'metal');
   };
 
   /** Rocket vs boss/escort (B5). The wrapper's takeHit() decides what a hit
@@ -709,17 +735,22 @@ export class SandboxScene extends Phaser.Scene {
     if (rocket.getData('bomb')) return this.detonate(rocket);
     const charged = rocket.getData('charged') === true;
     const player = rocket.getData('player') as PlayerId;
+    const { x, y } = ref.sprite;
     if (ref instanceof Boss) {
+      const hit = ref.takeHit(charged);
+      if (hit !== 'downed') this.shotFeedback(rocket, x, y, ref.radius, hit === 'damaged' ? 'metal' : 'blocked');
       this.rockets.recycle(rocket);
-      ref.takeHit(charged);
       return;
     }
-    this.spendShot(rocket, charged, ref.takeHit(player));
+    const hit = ref.takeHit(player);
+    if (hit === 'locked' || hit === 'rejected') this.shotFeedback(rocket, x, y, ref.radius, hit === 'locked' ? 'metal' : 'blocked');
+    this.spendShot(rocket, charged, hit === 'downed');
   };
 
   /** Rocket vs the giant asteroid (#25). GiantAsteroid.takeHit holds the rule
-   *  (only charged rounds count; paired across seats in two-player); a refused
-   *  hit throws a grey spark where the shot landed. Every hit spends the shot,
+   *  (only charged rounds count; paired across seats in two-player); a point
+   *  throws rock chips and a refused hit the blocked ✕ where the shot landed
+   *  (#53). Every hit spends the shot,
    *  except a charged round that popped it, which carries on (#22). A bomb
    *  touching it blows up there (#26); the blast never hurts it (chargedOnly). */
   private readonly handleGiantHit: Phaser.Types.Physics.Arcade.ArcadePhysicsCallback = (a, b) => {
@@ -729,7 +760,8 @@ export class SandboxScene extends Phaser.Scene {
     if (rocket.getData('bomb')) return this.detonate(rocket);
     const charged = rocket.getData('charged') === true;
     const result = this.giant.takeHit(rocket.getData('player') as PlayerId, charged);
-    if (result === 'refused') rejectSpark(this, rocket.x, rocket.y);
+    const { x, y } = this.giant.sprite;
+    if (result === 'damaged' || result === 'refused') this.shotFeedback(rocket, x, y, this.giant.radius, result === 'damaged' ? 'rock' : 'blocked');
     this.spendShot(rocket, charged, result === 'popped');
   };
 
@@ -741,13 +773,36 @@ export class SandboxScene extends Phaser.Scene {
     if (!(charged && killed)) this.rockets.recycle(rocket);
   }
 
+  /** Hit feedback (#53) where a shot struck a round target centred on (cx, cy):
+   *  a hit burst ('rock' / 'metal') flung out of the struck face, or the
+   *  blocked ✕ there. Call before the shot is spent (recycle stops its body). */
+  private shotFeedback(rocket: Phaser.Physics.Arcade.Sprite, cx: number, cy: number, r: number, effect: ChipKind | 'blocked'): void {
+    const body = rocket.body as Phaser.Physics.Arcade.Body;
+    const hit = impactFromShot(cx, cy, r, body.center.x, body.center.y, body.velocity.x, body.velocity.y);
+    if (effect === 'blocked') this.explosions.blocked(hit.x, hit.y);
+    else this.explosions.chip(hit.x, hit.y, hit.angleDeg, effect);
+  }
+
+  /** Does the boss's shield web stop this rocket now? A plain round or a
+   *  missile it stops shows the blocked ✕ (#53) at the middle of this frame's
+   *  sweep (frameSweep), the span ShieldWeb.blocks tests; a bomb blows up there instead
+   *  (RocketPool.end), which is its own feedback. */
+  private readonly webStops = (rocket: Phaser.Physics.Arcade.Sprite): boolean => {
+    if (!this.bossEncounter.blocksRocket(rocket)) return false;
+    if (!rocket.getData('bomb')) {
+      const { ax, ay, bx, by } = frameSweep(rocket);
+      this.explosions.blocked((ax + bx) / 2, (ay + by) / 2);
+    }
+    return true;
+  };
+
   /** The web is checked before the boss/escort overlap callback, so its line
    * collision consumes a rocket rather than letting Arcade's sprite overlap
    * leak damage through a visible blocker. */
   private readonly processBossHit: Phaser.Types.Physics.Arcade.ArcadePhysicsCallback = (a, b) => {
     const pair = splitPair(a, b);
     if (!pair) return false;
-    if (!this.bossEncounter.blocksRocket(pair.rocket)) return true;
+    if (!this.webStops(pair.rocket)) return true;
     this.rockets.end(pair.rocket);
     return false;
   };

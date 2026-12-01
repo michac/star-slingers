@@ -6,7 +6,7 @@
  *   parked → drifting → popped | reachedFleet
  *
  * Only charged FIRE rounds hurt it (the scene's handleGiantHit routes every
- * rocket here; plain rounds and missiles are refused with a grey spark, a
+ * rocket here; plain rounds and missiles are refused with the blocked ✕ of #53, a
  * detonator bomb blows up on it without hurting it (the blast damages rocks
  * and locks escorts only), and it's chargedOnly, so the missile picker, which
  * considers it, never takes it). Solo: each charged hit is one point. Two

@@ -27,7 +27,7 @@ import { COLORS } from '../tokens';
 import { BOSS } from '../waves';
 import { Boss } from './Boss';
 import { BossBars } from './BossBars';
-import { Escort } from './Escort';
+import { Escort, type EscortHit } from './Escort';
 import { ShieldWeb } from './ShieldWeb';
 import { Fleet } from './Fleet';
 import { Overlay } from './Overlay';
@@ -101,6 +101,7 @@ export class BossEncounter {
 
   update(deltaMs: number): void {
     if (this.phaseState !== 'charging') return;
+    this.boss.update(deltaMs); // its hit flash (#53)
     this.orbitAngle += Phaser.Math.DegToRad(BOSS_LAYOUT.escort.orbitSpeedDeg) * (deltaMs / 1000);
     this.markMs += deltaMs;
     for (const escort of this.escorts) escort.update(deltaMs); // regen timers
@@ -161,10 +162,11 @@ export class BossEncounter {
   /** A detonator blast (#26) centred on (x, y): every escort a SPECIAL can
    *  hurt whose body reaches inside `radius` takes `player`'s lock through
    *  Escort.takeHit, the same path as a shot (handleBossHit). The boss isn't
-   *  among them: only charged FIRE rounds hurt it. */
-  blastEscorts(x: number, y: number, radius: number, player: PlayerId): void {
-    if (this.phaseState !== 'charging') return;
-    for (const e of this.escorts) if (inBlast(e, x, y, radius)) e.takeHit(player);
+   *  among them: only charged FIRE rounds hurt it. Returns each escort it
+   *  reached with what the blast did to it, for the scene's hit effects (#53). */
+  blastEscorts(x: number, y: number, radius: number, player: PlayerId): { escort: Escort; hit: EscortHit }[] {
+    if (this.phaseState !== 'charging') return [];
+    return this.escorts.filter((e) => inBlast(e, x, y, radius)).map((escort) => ({ escort, hit: escort.takeHit(player) }));
   }
 
   /** DEV/test: contribute both colors to escort i (used for cycle setup). */
@@ -244,6 +246,7 @@ export class BossEncounter {
     this.boss.fireBeam(this.fleet.shipPoint(target));
     if (this.fleet.onEnemyReached(target) === 'fleetLost') {
       this.phaseState = 'lost';
+      this.boss.clearFlash(); // update() stops here, so a chip's flash would stick behind the card
       this.drawBars(); // hides them
       this.scene.physics.pause(); // freeze the field behind the card
       this.failOverlay.show();
