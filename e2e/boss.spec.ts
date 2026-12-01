@@ -255,6 +255,24 @@ test('#53: an escort lock and a boss chip throw metal sparks; a duplicate lock, 
   expect(await tinted()).toBe(false);
 });
 
+test('#53: a detonator blast that gives an escort a lock throws metal sparks; one on a lock that seat already has shows the ✕', async ({ page }) => {
+  await gotoGame(page);
+  await enterBoss(page);
+  // A P2 bomb blown up right on escort 0 (the others are out of its reach).
+  const blastOnEscort0 = () =>
+    page.evaluate(`(() => { const e = ${SCENE}.bossEncounter.escorts[0].sprite; ${SCENE}.detonate(${SCENE}.rockets.fire('rocket-p2', e.x, e.y, 0, 0, 'p2', { bomb: true })); })()`);
+  let before = await effects(page);
+  await blastOnEscort0();
+  expect((await escortLocks(page))[0]).toBe(2);
+  const after = await effects(page);
+  expect(effectsDelta(before, after)).toEqual({ ...NO_EFFECTS, booms: 1, metalChips: 1 }); // the bomb's own boom, plus the lock's sparks
+  expect(after.lastChip!.kind).toBe('metal');
+  before = after;
+  await blastOnEscort0();
+  expect((await escortLocks(page))[0]).toBe(2);
+  expect(effectsDelta(before, await effects(page))).toEqual({ ...NO_EFFECTS, booms: 1, blocked: 1 });
+});
+
 test('boss shield web blocks rockets at the drawn edge', async ({ page }) => {
   await gotoGame(page);
 

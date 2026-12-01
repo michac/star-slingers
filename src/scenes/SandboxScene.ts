@@ -28,6 +28,7 @@ import { TwoThumbControl, type SeatSpecials, type ShotKind } from '../objects/Tw
 import { RocketPool, type PlayerId } from '../objects/Rocket';
 import { Explosions, type ChipKind } from '../objects/Explosions';
 import { impactFacing, impactFromShot } from '../objects/impact';
+import { frameSweep } from '../objects/ShieldWeb';
 import { Asteroid } from '../objects/Asteroid';
 import { PlayerHud } from '../objects/PlayerHud';
 import { ScoreKeeper } from '../objects/Score';
@@ -740,7 +741,7 @@ export class SandboxScene extends Phaser.Scene {
       return;
     }
     const hit = ref.takeHit(player);
-    if (hit !== 'downed') this.shotFeedback(rocket, x, y, ref.radius, hit === 'locked' ? 'metal' : 'blocked');
+    if (hit === 'locked' || hit === 'rejected') this.shotFeedback(rocket, x, y, ref.radius, hit === 'locked' ? 'metal' : 'blocked');
     this.spendShot(rocket, charged, hit === 'downed');
   };
 
@@ -781,11 +782,15 @@ export class SandboxScene extends Phaser.Scene {
   }
 
   /** Does the boss's shield web stop this rocket now? A plain round or a
-   *  missile it stops shows the blocked ✕ where it was (#53); a bomb blows up
-   *  there instead (RocketPool.end), which is its own feedback. */
+   *  missile it stops shows the blocked ✕ (#53) at the middle of this frame's
+   *  sweep (frameSweep), the span ShieldWeb.blocks tests; a bomb blows up there instead
+   *  (RocketPool.end), which is its own feedback. */
   private readonly webStops = (rocket: Phaser.Physics.Arcade.Sprite): boolean => {
     if (!this.bossEncounter.blocksRocket(rocket)) return false;
-    if (!rocket.getData('bomb')) this.explosions.blocked(rocket.x, rocket.y);
+    if (!rocket.getData('bomb')) {
+      const { ax, ay, bx, by } = frameSweep(rocket);
+      this.explosions.blocked((ax + bx) / 2, (ay + by) / 2);
+    }
     return true;
   };
 

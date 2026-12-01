@@ -246,6 +246,7 @@ export class BossEncounter {
     this.boss.fireBeam(this.fleet.shipPoint(target));
     if (this.fleet.onEnemyReached(target) === 'fleetLost') {
       this.phaseState = 'lost';
+      this.boss.clearFlash(); // update() stops here, so a chip's flash would stick behind the card
       this.drawBars(); // hides them
       this.scene.physics.pause(); // freeze the field behind the card
       this.failOverlay.show();

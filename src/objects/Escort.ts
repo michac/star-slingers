@@ -16,7 +16,7 @@ import type { PlayerId } from './Rocket';
 /** What a hit did to an escort (#53): a duplicate lock is rejected (the
  *  scene draws the blocked ✕), a first lock is locked (hit sparks), and the
  *  second lock downs it. */
-export type EscortHit = 'rejected' | 'locked' | 'downed';
+export type EscortHit = 'none' | 'rejected' | 'locked' | 'downed';
 
 export class Escort {
   readonly sprite: Phaser.Physics.Arcade.Sprite;
@@ -84,9 +84,9 @@ export class Escort {
    * Solo (a temporary prototype rule until #7's shot-type locks): it still
    * takes two hits, but a repeat from the same seat fills the other lock.
    * Returns 'downed' when this hit downed the escort (its second lock). An
-   * escort out of play takes nothing ('rejected'; no shot reaches one). */
+   * escort out of play takes nothing and shows nothing ('none'). */
   takeHit(player: PlayerId): EscortHit {
-    if (!this.active || this.popping) return 'rejected';
+    if (!this.active || this.popping) return 'none';
     let bit = player === 'p1' ? 1 : 2;
     if (this.solo && this.contributions & bit) bit ^= 3; // credit the absent seat's lock
     if (this.contributions & bit) return 'rejected';

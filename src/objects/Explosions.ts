@@ -93,8 +93,8 @@ export class Explosions {
     const rock = HIT_BURST.rock;
     this.chipEmitter = scene.add
       .particles(0, 0, TEX.shard, {
-        lifespan: { ...rock.lifespan },
-        speed: { ...rock.speed },
+        lifespan: { ...rock.shardLifespan },
+        speed: { ...rock.shardSpeed },
         angle: { onEmit: this.coneAngle },
         rotate: { min: 0, max: 360 },
         scale: { start: rock.shardScale.start, end: rock.shardScale.end },
@@ -106,12 +106,12 @@ export class Explosions {
 
     this.hitSparkEmitter = scene.add
       .particles(0, 0, TEX.spark, {
-        lifespan: { ...HIT_BURST.metal.lifespan },
-        speed: { ...HIT_BURST.metal.speed },
+        lifespan: { ...HIT_BURST.sparks.lifespan },
+        speed: { ...HIT_BURST.sparks.speed },
         angle: { onEmit: this.coneAngle },
-        scale: { start: HIT_BURST.sparkScale.start, end: HIT_BURST.sparkScale.end },
+        scale: { start: HIT_BURST.sparks.scale.start, end: HIT_BURST.sparks.scale.end },
         alpha: { start: 1, end: 0 },
-        tint: [COLORS.white, COLORS.spark],
+        color: [COLORS.white, COLORS.spark], // white-hot, fading to the pale warm spark over its life
         blendMode: 'ADD',
         emitting: false,
       })

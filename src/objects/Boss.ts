@@ -144,7 +144,8 @@ export class Boss {
     body.enable = false;
   }
 
-  private clearFlash(): void {
+  /** End a hit flash now (a kill, a park, or the fight lost mid-flash). */
+  clearFlash(): void {
     this.flashMs = 0;
     this.sprite.clearTint();
   }

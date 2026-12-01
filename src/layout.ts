@@ -300,20 +300,23 @@ export const EXPLOSION = {
  */
 export const HIT_BURST = {
   coneDeg: 50, // half-angle round the outward normal
+  // Rock chips: B29 shards (their own motion) plus a few of the sparks below.
   rock: {
     shards: 5,
     sparks: 3,
-    speed: { min: 30, max: 80 },
-    lifespan: { min: 260, max: 420 },
+    shardSpeed: { min: 30, max: 80 },
+    shardLifespan: { min: 260, max: 420 },
     shardScale: { start: 0.36, end: 0.08 },
     gravityY: 64, // the same fall as the kill's debris
   },
-  metal: {
-    sparks: 9,
+  // Metal: sparks only.
+  metal: { sparks: 9 },
+  // One shared spark emitter serves both kinds.
+  sparks: {
     speed: { min: 50, max: 130 },
     lifespan: { min: 160, max: 320 },
+    scale: { start: 0.45, end: 0 },
   },
-  sparkScale: { start: 0.45, end: 0 },
 } as const;
 
 /** Blocked hit (#53): a red ✕ where a shot did nothing (the shield web, a
