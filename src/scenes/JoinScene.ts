@@ -43,6 +43,12 @@ interface Panel {
 const within = (p: Pt, c: { x: number; y: number; r: number }) =>
   Phaser.Math.Distance.Between(p.x, p.y, c.x, c.y) <= c.r + JOIN.hitPad;
 
+/** A pick button's tap area: its circle, plus the EASY / HARD label under it
+ *  (seat frame, so "under" is +y), as wide as the button. */
+const withinPick = (p: Pt, c: { x: number; y: number; r: number }) =>
+  within(p, c) ||
+  (Math.abs(p.x - c.x) <= c.r && p.y >= c.y && p.y <= c.y + JOIN.pickLabel.dy + JOIN.pickLabel.fontPx);
+
 export class JoinScene extends Phaser.Scene {
   /** Per seat: not joined (undefined), joined and picking (null), or picked. */
   private picks: Partial<Lineup> = {};
@@ -65,7 +71,7 @@ export class JoinScene extends Phaser.Scene {
     this.joinedAt = {};
     this.countdownLeft = null;
     this.clockMs = 0;
-    generateTextures(this); // the starfield's tiles (idempotent across scenes)
+    generateTextures(this); // every code-drawn texture; this scene uses only the starfield's tiles (idempotent across scenes)
     this.starfield = new Starfield(this); // first, so it sits under the panels
     this.title = this.buildTitle();
     this.panels = SEAT_DEFS.map((def) => this.buildPanel(def));
@@ -160,9 +166,9 @@ export class JoinScene extends Phaser.Scene {
       if (this.clockMs - (this.joinedAt[player] ?? 0) < JOIN.leaveGraceMs) return;
       delete this.picks[player];
       this.countdownLeft = null;
-    } else if (within(at, JOIN.easy)) {
+    } else if (withinPick(at, JOIN.easy)) {
       this.picks[player] = 'easy';
-    } else if (within(at, JOIN.normal)) {
+    } else if (withinPick(at, JOIN.normal)) {
       this.picks[player] = 'normal';
     } else {
       return;

@@ -4,7 +4,7 @@
  * unlimited ammo; Try again keeps the lineup, a win goes back to the join screen.
  * Driven by real touches. Shared harness and the console gate: ./helpers.ts.
  */
-import { AMMO, SPECIAL } from '../src/layout';
+import { AMMO, JOIN, SPECIAL } from '../src/layout';
 import {
   test, expect, SCENE, JOIN_SCENE, gotoGame, stepGame, touchscreen, v2Layout, liveShots, mirrored, seats, sceneActive as active,
   type Page, type Pt, type Touchscreen,
@@ -65,6 +65,16 @@ test('each seat gets its own join panel, the top one facing the top seat', async
   // The picks' hint labels say difficulty, not ammo (#50).
   expect(p1.labels).toEqual({ easy: 'EASY', normal: 'HARD' });
   expect(p2.labels).toEqual({ easy: 'EASY', normal: 'HARD' });
+  // A tap on a label picks, like its button: the label sits under the button,
+  // toward the seat's own edge (P1's mirrored up).
+  const under = (c: Circle, top: boolean) => ({ x: c.x, y: c.y + (top ? -1 : 1) * (JOIN.pickLabel.dy + 2) });
+  await tap(page, t, under(p1.normal, true));
+  expect(await picks(page)).toEqual({ p1: 'normal' });
+  await tap(page, t, under(p1.easy, true));
+  expect(await picks(page)).toEqual({ p1: 'easy' });
+  await tap(page, t, p2.ring); // P2 joins
+  await tap(page, t, under(p2.normal, false));
+  expect(await picks(page)).toEqual({ p1: 'easy', p2: 'normal' });
 });
 
 test('the title shows once, upright; TAP TO JOIN faces each unjoined seat; joining hides it and turns + into −', async ({ page }) => {
