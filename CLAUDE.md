@@ -114,7 +114,7 @@ textures, tokens).
   (co-op escort locks, shield web, the beam's crosshair and drop, `?boss`), `ships.spec.ts` (act 2's enemy
   ships: dispatch, roam bounds + shot warning, bolts vs the fleet, re-targeting, the bubble rule, missiles,
   the quota flow and fail card), `giant.spec.ts` (the wave-3 giant asteroid: charged-only
-  and paired-in-co-op damage, no SPECIAL hurts it, the fleet wipe, the burst, its clear and pod drop), `join.spec.ts` (the join screen: join, Easy/Normal,
+  and paired-in-co-op damage, no SPECIAL hurts it, the fleet wipe, the burst, its clear and pod drop), `join.spec.ts` (the join screen: title, TAP TO JOIN and the +/− ring, join, Easy/Normal,
   countdown, leaving, Easy's unlimited ammo, Try again keeps the lineup, a win returns to it),
   `fleet.spec.ts` (the colony fleet: sublane contact, harmless pass, all-four-lost fail, shield regen + rebuild,
   sublane spawn spread, splitter children in the lane, the starfield), `solo.spec.ts` (one joined seat), `controls-v2.spec.ts` (two-thumb buttons + drag aim, the two ammo pools, the charge bar up the aim line),
@@ -139,7 +139,7 @@ textures, tokens).
   the old wall-clock waits flaky (B36); the suite is green on `--repeat-each=5`. NB Phaser's
   TweenManager is **wall-clock driven** and does *not* advance under stepping, so the boss slide-in is
   skipped with the `__debug.snapBossIn()` hook, which `enterBoss()` wraps. **Speed** (~1.1 min for the
-  116 cases, ~1.2 min at `--repeat-each=3`): headless swiftshader makes rendering pathologically slow,
+  117 cases, ~1.2 min at `--repeat-each=3`): headless swiftshader makes rendering pathologically slow,
   so (a) the `smoke-*.png`
   eyeball frames are **opt-in** (`SMOKE_SHOTS=1 npm test`) — a screenshot is a ~7s ReadPixels render —
   and (b) `gotoGame()` **parks the RAF loop right after boot**, because any `page.evaluate` that runs
