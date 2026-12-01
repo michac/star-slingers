@@ -90,16 +90,19 @@ test('the title shows once, upright; TAP TO JOIN faces each unjoined seat; joini
   const t = await touchscreen(page);
   await tap(page, t, p1.ring);
   expect(await picks(page)).toEqual({ p1: null });
-  expect((await panel(page, 'p1')).prompt).toBeNull();
-  expect((await panel(page, 'p1')).glyph).toBe('−');
-  expect((await panel(page, 'p2')).prompt).toBe('TAP TO JOIN');
-  expect((await panel(page, 'p2')).glyph).toBe('+');
+  const joined1 = await panel(page, 'p1');
+  const joined2 = await panel(page, 'p2');
+  expect(joined1.prompt).toBeNull();
+  expect(joined1.glyph).toBe('−');
+  expect(joined2.prompt).toBe('TAP TO JOIN');
+  expect(joined2.glyph).toBe('+');
   // P1 leaves (after the join grace): the prompt and the + come back.
   await stepGame(page, 100, 6);
   await tap(page, t, p1.ring);
   expect(await picks(page)).toEqual({});
-  expect((await panel(page, 'p1')).prompt).toBe('TAP TO JOIN');
-  expect((await panel(page, 'p1')).glyph).toBe('+');
+  const left1 = await panel(page, 'p1');
+  expect(left1.prompt).toBe('TAP TO JOIN');
+  expect(left1.glyph).toBe('+');
 });
 
 test('the bottom seat alone: join, pick Normal, countdown, solo run at the bottom', async ({ page }) => {

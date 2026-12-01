@@ -19,6 +19,7 @@
 import Phaser from 'phaser';
 import { COLORS, CSS, FONTS, STROKES } from '../tokens';
 import { GAME_HEIGHT, GAME_WIDTH, JOIN, seatPoint, type SeatEdge } from '../layout';
+import { starPoints } from '../objects/draw';
 import { generateTextures } from '../objects/textures';
 import { Starfield } from '../objects/Starfield';
 import type { PlayerId } from '../objects/Rocket';
@@ -41,17 +42,6 @@ interface Panel {
 
 const within = (p: Pt, c: { x: number; y: number; r: number }) =>
   Phaser.Math.Distance.Between(p.x, p.y, c.x, c.y) <= c.r + JOIN.hitPad;
-
-/** A filled five-point star centred at (x, y), outer radius r. */
-function fillStar(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number): void {
-  const pts: Phaser.Math.Vector2[] = [];
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + (i * Math.PI) / 5;
-    const rr = i % 2 ? r * JOIN.stars.innerRatio : r;
-    pts.push(new Phaser.Math.Vector2(x + rr * Math.cos(a), y + rr * Math.sin(a)));
-  }
-  g.fillPoints(pts, true);
-}
 
 export class JoinScene extends Phaser.Scene {
   /** Per seat: not joined (undefined), joined and picking (null), or picked. */
@@ -90,6 +80,7 @@ export class JoinScene extends Phaser.Scene {
         panel: (player: PlayerId) => {
           const panel = this.panels.find((p) => p.player === player)!;
           const at = (c: { x: number; y: number; r: number }) => ({ ...seatPoint(panel.edge, c), r: c.r });
+          const prompt = panel.prompt.getWorldTransformMatrix();
           return {
             angle: panel.ring.parentContainer.angle,
             ring: at(JOIN.ring),
@@ -99,10 +90,7 @@ export class JoinScene extends Phaser.Scene {
             countdown: panel.countdown.visible ? panel.countdown.text : null,
             prompt: panel.prompt.visible ? panel.prompt.text : null,
             // Where the prompt lands on screen and which way it turns (degrees).
-            promptAt: (() => {
-              const m = panel.prompt.getWorldTransformMatrix();
-              return { x: m.tx, y: m.ty, angle: Phaser.Math.RadToDeg(m.rotationNormalized) };
-            })(),
+            promptAt: { x: prompt.tx, y: prompt.ty, angle: Phaser.Math.RadToDeg(prompt.rotationNormalized) },
             glyph: panel.plusBar.visible ? '+' : '−',
             labels: {
               easy: (panel.easy.getByName('label') as Phaser.GameObjects.Text).text,
@@ -225,33 +213,31 @@ export class JoinScene extends Phaser.Scene {
       g.strokeCircle(0, 0, r);
       return g;
     };
-    const ink = () => this.add.graphics().fillStyle(COLORS.ink, 1);
-
-    // Join ring: the seat's colour round a +, whose upright bar hides once
-    // joined (a −, "tap to leave").
+    // Join ring: the seat's colour round a +. The − is drawn with the outline;
+    // the upright bar is its own Graphics so it can hide once joined (a −,
+    // "tap to leave").
     const { ring: r, glyph } = JOIN;
-    const bar = (w: number, h: number) => ink().fillRoundedRect(-w / 2, -h / 2, w, h, glyph.bar / 2);
-    const plusBar = bar(glyph.bar, glyph.arm * 2);
-    const ring = this.add.container(r.x, r.y, [outlined(0, 0, r.r), bar(glyph.arm * 2, glyph.bar), plusBar]);
+    /** A rounded ink bar w × h centred on g's origin. */
+    const bar = (g: Phaser.GameObjects.Graphics, w: number, h: number) =>
+      g.fillStyle(COLORS.ink, 1).fillRoundedRect(-w / 2, -h / 2, w, h, glyph.bar / 2);
+    const plusBar = bar(this.add.graphics(), glyph.bar, glyph.arm * 2);
+    const ring = this.add.container(r.x, r.y, [bar(outlined(0, 0, r.r), glyph.arm * 2, glyph.bar), plusBar]);
     const prompt = this.add
       .text(r.x, r.y + JOIN.prompt.dy, 'TAP TO JOIN', { fontFamily: FONTS.body, fontSize: `${JOIN.prompt.fontPx}px`, color: colorCss })
       .setOrigin(0.5);
 
     // A pick button: outline, its stars, and its hint label underneath.
-    const pickButton = (at: { x: number; y: number; r: number }, label: string, stars: (g: Phaser.GameObjects.Graphics) => void) => {
-      const g = ink();
-      stars(g);
+    const pickButton = (at: { x: number; y: number; r: number }, label: string, stars: readonly { x: number; y: number; r: number }[]) => {
+      const g = outlined(0, 0, at.r).fillStyle(COLORS.ink, 1);
+      for (const s of stars) g.fillPoints(starPoints(s.x, s.y, s.r, s.r * JOIN.stars.innerRatio, 5), true);
       const text = this.add
         .text(0, JOIN.pickLabel.dy, label, { fontFamily: FONTS.body, fontSize: `${JOIN.pickLabel.fontPx}px`, color: CSS.ink })
         .setOrigin(0.5)
         .setName('label');
-      return this.add.container(at.x, at.y, [outlined(0, 0, at.r), g, text]);
+      return this.add.container(at.x, at.y, [g, text]);
     };
-    const { stars } = JOIN;
-    const easy = pickButton(JOIN.easy, 'EASY', (g) => fillStar(g, 0, 1, stars.easyR));
-    const normal = pickButton(JOIN.normal, 'HARD', (g) => {
-      for (const p of stars.normalAt) fillStar(g, p.x, p.y, stars.normalR);
-    });
+    const easy = pickButton(JOIN.easy, 'EASY', JOIN.stars.easy);
+    const normal = pickButton(JOIN.normal, 'HARD', JOIN.stars.normal);
 
     const countdown = this.add
       .text(JOIN.countdownAt.x, JOIN.countdownAt.y, '', {
