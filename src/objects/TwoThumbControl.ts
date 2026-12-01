@@ -571,7 +571,7 @@ export class TwoThumbControl {
     g.fillTriangle(cx - w * 0.75, tail + 2, cx + w * 0.75, tail + 2, cx, cy + r * 0.66);
   }
 
-  /** Trajectory, pad knob, pressed highlight + charge ring, nocked rocket. */
+  /** Trajectory + charge bar, pad knob, pressed highlight + charge ring, nocked rocket. */
   private drawDynamic(): void {
     const { color } = this.config;
     const g = this.dynamicGfx;
@@ -646,12 +646,14 @@ export class TwoThumbControl {
     g.fillCircle(to.x, to.y, CHARGE.fillHeadR);
   }
 
-  /** A charge cue's alpha: `base` while charging, breathing round it once armed
-   *  (the ring and the line fill share it, so they breathe in step). */
+  /** A charge cue's alpha: `base` while charging; once armed it breathes,
+   *  dipping from `base` by up to `armedPulseDepth` and back (never above
+   *  `base`, so a near-opaque cue doesn't clip flat at 1). The ring and the
+   *  line's bar share it, so they breathe in step. */
   private chargeAlpha(base: number): number {
     if (this.charge < 1) return base;
-    const pulse = Math.sin(this.elapsed * CHARGE.pulseW);
-    return Phaser.Math.Clamp(base * (1 + CHARGE.armedPulseDepth * pulse), 0, 1);
+    const dip = (1 - Math.sin(this.elapsed * CHARGE.pulseW)) / 2; // 0→1
+    return base * (1 - CHARGE.armedPulseDepth * dip);
   }
 
   /** The charge violet sweeping clockwise from the top round a control, `frac`

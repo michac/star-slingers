@@ -405,19 +405,26 @@ test('v2: holding FIRE runs the charge bar up the aim line, armed at full; relea
   expect(await chargeFill(page, 2)).toMatchObject({ frac: 0, armed: false });
 });
 
-test('v2: the charge bar is mirrored for a lefty top seat on a ?wave= start, and works solo', async ({ page }) => {
+test('v2: the charge bar is mirrored for the top seat, lefty or not, on a ?wave= start, and works solo', async ({ page }) => {
   await gotoGame(page);
+  const t = await touchscreen(page);
+  // The top seat's bar is the bottom seat's, rotated 180° about the field centre.
+  const P = await v2Layout(page, 1);
+  await t.down(1, P.fire.x, P.fire.y);
+  await stepGame(page, 16, HALF_FRAMES);
+  expectTipAt(await chargeFill(page, 1), mirrored(expectedTip(HALF_FRAC, 90)));
+  await t.up(1);
+
+  // A lefty top seat moves its buttons, not its launcher: the same bar.
   await page.evaluate(() => localStorage.setItem('starSlingers.lefty', 'p1'));
   await gotoGame(page, '?wave=4');
   expect(await lefty(page)).toBe('p1');
   const L = await v2Layout(page, 1);
-  const t = await touchscreen(page);
   await t.down(1, L.fire.x, L.fire.y);
   await stepGame(page, 16, HALF_FRAMES);
   let fill = await chargeFill(page, 1);
   expect(fill.frac).toBeCloseTo(HALF_FRAC, 5);
   expect(fill.armed).toBe(false);
-  // The top seat's bar is the bottom seat's, rotated 180° about the field centre.
   expectTipAt(fill, mirrored(expectedTip(HALF_FRAC, 90)));
   await stepGame(page, 16, FULL_FRAMES - HALF_FRAMES);
   fill = await chargeFill(page, 1);

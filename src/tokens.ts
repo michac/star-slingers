@@ -44,7 +44,8 @@ export const COLORS = {
   shieldMid: 0x9d6bff, // purple
   shieldInner: 0xff5ec7, // magenta
 
-  // Railgun charge (B35): the filling FIRE charge ring reads in violet, reusing the
+  // Railgun charge (B35, #51): the filling FIRE charge ring and the charge bar up
+  // the aim line read in violet, reusing the
   // shield-mid purple (== the trail's EXHAUST hue) so "charged" ties visually
   // to the railgun trail. Not a new hue — an alias onto an existing stop.
   charge: 0x9d6bff, // == shieldMid violet
