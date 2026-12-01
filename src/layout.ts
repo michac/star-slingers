@@ -747,4 +747,20 @@ export const JOIN = {
   countdownMs: 3000,
   countdownAt: { x: 180, y: 520 },
   countdownFontPx: 56,
+  /** The title (#50): once, centred, upright for the phone held the normal
+   *  way (it faces the bottom seat). Scaled down to fit `maxWidth`. */
+  title: { x: GAME_WIDTH / 2, y: GAME_HEIGHT / 2, fontPx: 32, maxWidth: 320, glow: { strength: 1.5, distance: 8, quality: 0.3 } },
+  /** "TAP TO JOIN", this far above the ring centre while the seat is unjoined. */
+  prompt: { dy: -72, fontPx: 17 },
+  /** The ring's + (unjoined) / − (joined): bar half-length and thickness. */
+  glyph: { arm: 16, bar: 6 },
+  /** Easy's one star and Normal's three (outer radii; Normal's sit in a triangle). */
+  stars: {
+    easyR: 17,
+    normalR: 10,
+    normalAt: [{ x: -19, y: 5 }, { x: 19, y: 5 }, { x: 0, y: -11 }],
+    innerRatio: 0.45,
+  },
+  /** EASY / HARD under each pick button, this far below its centre. */
+  pickLabel: { dy: 56, fontPx: 13 },
 } as const;
