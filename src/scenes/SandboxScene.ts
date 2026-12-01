@@ -391,6 +391,8 @@ export class SandboxScene extends Phaser.Scene {
         },
         setUnlimitedAmmo: (player: number, on: boolean) => hud(player)?.setUnlimitedAmmo(on),
         v2Layout: (player: number) => this.controls[seatIndex(player)]?.worldLayout() ?? null,
+        // FIRE's charge as the aim-line bar shows it (#51): { frac, armed, tip (world) }.
+        chargeFill: (player: number) => this.controls[seatIndex(player)]?.chargeFill() ?? null,
         startBoss: () => this.waveDirector.jumpTo(COMMAND_SHIP_WAVE),
         bossPhase: () => this.bossEncounter.phase,
         snapBossIn: () => this.bossEncounter.snapBossIn(),

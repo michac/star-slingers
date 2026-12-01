@@ -44,7 +44,8 @@ export const COLORS = {
   shieldMid: 0x9d6bff, // purple
   shieldInner: 0xff5ec7, // magenta
 
-  // Railgun charge (B35): the filling FIRE charge ring reads in violet, reusing the
+  // Railgun charge (B35, #51): the filling FIRE charge ring and the charge bar up
+  // the aim line read in violet, reusing the
   // shield-mid purple (== the trail's EXHAUST hue) so "charged" ties visually
   // to the railgun trail. Not a new hue — an alias onto an existing stop.
   charge: 0x9d6bff, // == shieldMid violet
@@ -72,6 +73,7 @@ export const FONTS = {
 export const STROKES = {
   rangeArc: { width: 2, alpha: 0.8, dash: 3, gap: 7 }, // aim pad's range arc (mock .sling-range-*)
   chargeArc: { width: 2, alpha: 0.95 }, // B35: FIRE's solid charge ring (base + charge fill)
+  chargeFill: { width: 3, alpha: 0.95 }, // #51: FIRE's charge bar up the dotted aim line
   trajectory: { width: 2, alpha: 0.85, dash: 2, gap: 7 }, // .trajectory
   rock: { width: 2.5 }, // .rock
   rockTough: { width: 4 }, // the two-hit rock's heavier rim (#25)
