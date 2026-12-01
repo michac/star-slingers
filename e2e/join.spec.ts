@@ -4,14 +4,18 @@
  * unlimited ammo; Try again keeps the lineup, a win goes back to the join screen.
  * Driven by real touches. Shared harness and the console gate: ./helpers.ts.
  */
-import { AMMO, SPECIAL } from '../src/layout';
+import { AMMO, JOIN, SPECIAL } from '../src/layout';
 import {
   test, expect, SCENE, JOIN_SCENE, gotoGame, stepGame, touchscreen, v2Layout, liveShots, mirrored, seats, sceneActive as active,
   type Page, type Pt, type Touchscreen,
 } from './helpers';
 
 type Circle = Pt & { r: number };
-type PanelInfo = { angle: number; ring: Circle; easy: Circle; normal: Circle; easyVisible: boolean; countdown: string | null };
+type PanelInfo = {
+  angle: number; ring: Circle; easy: Circle; normal: Circle; easyVisible: boolean; countdown: string | null;
+  prompt: string | null; promptAt: Pt & { angle: number }; glyph: '+' | '−'; labels: { easy: string; normal: string };
+};
+const title = (page: Page) => page.evaluate(`${JOIN_SCENE}.__debug.title()`) as Promise<Pt & { text: string; angle: number }>;
 
 const panel = (page: Page, player: 'p1' | 'p2') => page.evaluate(`${JOIN_SCENE}.__debug.panel('${player}')`) as Promise<PanelInfo>;
 const picks = (page: Page) => page.evaluate(`${JOIN_SCENE}.__debug.picks()`) as Promise<Record<string, string | null>>;
@@ -58,6 +62,57 @@ test('each seat gets its own join panel, the top one facing the top seat', async
   expect(await picks(page)).toEqual({ p1: null });
   expect((await panel(page, 'p1')).easyVisible).toBe(true);
   expect((await panel(page, 'p2')).easyVisible).toBe(false);
+  // The picks' hint labels say difficulty, not ammo (#50).
+  expect(p1.labels).toEqual({ easy: 'EASY', normal: 'HARD' });
+  expect(p2.labels).toEqual({ easy: 'EASY', normal: 'HARD' });
+  // A tap on a label picks, like its button: the label sits under the button,
+  // toward the seat's own edge (P1's mirrored up).
+  const under = (c: Circle, top: boolean) => ({ x: c.x, y: c.y + (top ? -1 : 1) * (JOIN.pickLabel.dy + 2) });
+  await tap(page, t, under(p1.normal, true));
+  expect(await picks(page)).toEqual({ p1: 'normal' });
+  await tap(page, t, under(p1.easy, true));
+  expect(await picks(page)).toEqual({ p1: 'easy' });
+  await tap(page, t, p2.ring); // P2 joins
+  await tap(page, t, under(p2.normal, false));
+  expect(await picks(page)).toEqual({ p1: 'easy', p2: 'normal' });
+});
+
+test('the title shows once, upright; TAP TO JOIN faces each unjoined seat; joining hides it and turns + into −', async ({ page }) => {
+  await gotoGame(page, '', 'join');
+  // One title, centred, upright for the phone held the normal way (the bottom seat).
+  const T = await title(page);
+  expect(T.text).toBe('STAR SLINGERS');
+  expect(T.angle).toBe(0);
+  expect(T.x).toBeCloseTo(180, 5);
+  expect(T.y).toBeCloseTo(370, 5);
+  // Both seats unjoined: each shows the prompt in its own half, turned to face it, and a +.
+  const p1 = await panel(page, 'p1');
+  const p2 = await panel(page, 'p2');
+  for (const p of [p1, p2]) {
+    expect(p.prompt).toBe('TAP TO JOIN');
+    expect(p.glyph).toBe('+');
+  }
+  expect(p2.promptAt.y).toBeGreaterThan(370);
+  expect(p2.promptAt.angle).toBeCloseTo(0, 5);
+  expect(p1.promptAt.y).toBeLessThan(370);
+  expect(Math.abs(p1.promptAt.angle)).toBeCloseTo(180, 5);
+  // P1 joins: its prompt goes and its + turns into a −; P2's are untouched.
+  const t = await touchscreen(page);
+  await tap(page, t, p1.ring);
+  expect(await picks(page)).toEqual({ p1: null });
+  const joined1 = await panel(page, 'p1');
+  const joined2 = await panel(page, 'p2');
+  expect(joined1.prompt).toBeNull();
+  expect(joined1.glyph).toBe('−');
+  expect(joined2.prompt).toBe('TAP TO JOIN');
+  expect(joined2.glyph).toBe('+');
+  // P1 leaves (after the join grace): the prompt and the + come back.
+  await stepGame(page, 100, 6);
+  await tap(page, t, p1.ring);
+  expect(await picks(page)).toEqual({});
+  const left1 = await panel(page, 'p1');
+  expect(left1.prompt).toBe('TAP TO JOIN');
+  expect(left1.glyph).toBe('+');
 });
 
 test('the bottom seat alone: join, pick Normal, countdown, solo run at the bottom', async ({ page }) => {

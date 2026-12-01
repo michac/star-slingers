@@ -724,9 +724,9 @@ export const AMMO = {
 
 /** Join screen (#20), in the BOTTOM seat's frame; the top seat's panel is the
  *  same layout rotated 180° about the field centre (like CONTROLS_V2). A tap
- *  anywhere in a seat's half (y ≥ `halfY`) joins it; the seat then shows its
- *  ring between two pick buttons, Easy (∞) on the player's left and Normal
- *  (5 ammo pips) on their right. Tapping the ring again leaves. Once every
+ *  anywhere in a seat's half (y ≥ `halfY`) joins it; the ring's + becomes a −
+ *  and two pick buttons show beside it, Easy (one star) on the player's left
+ *  and Normal (three stars) on their right. Tapping the ring again leaves. Once every
  *  joined seat has picked, a `countdownMs` numeral countdown starts the run;
  *  a join or a leave restarts it. */
 export const JOIN = {
@@ -747,4 +747,20 @@ export const JOIN = {
   countdownMs: 3000,
   countdownAt: { x: 180, y: 520 },
   countdownFontPx: 56,
+  /** The title (#50): once, centred, upright for the phone held the normal
+   *  way (it faces the bottom seat). Scaled down to fit `maxWidth`. */
+  title: { x: GAME_WIDTH / 2, y: GAME_HEIGHT / 2, fontPx: 32, maxWidth: 320, glow: { strength: 1.5, distance: 8, quality: 0.3 } },
+  /** "TAP TO JOIN", this far above the ring centre while the seat is unjoined. */
+  prompt: { dy: -72, fontPx: 17 },
+  /** The ring's + (unjoined) / − (joined): bar half-length and thickness. */
+  glyph: { arm: 16, bar: 6 },
+  /** Easy's one star and Normal's three (centre offset from the button and
+   *  outer radius r; Normal's sit in a triangle). Inner radius = r × innerRatio. */
+  stars: {
+    easy: [{ x: 0, y: 1, r: 17 }],
+    normal: [{ x: -19, y: 5, r: 10 }, { x: 19, y: 5, r: 10 }, { x: 0, y: -11, r: 10 }],
+    innerRatio: 0.45,
+  },
+  /** EASY / HARD under each pick button, this far below its centre. */
+  pickLabel: { dy: 56, fontPx: 13 },
 } as const;
